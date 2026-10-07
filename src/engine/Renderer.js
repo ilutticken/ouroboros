@@ -249,6 +249,22 @@ export class Renderer {
             }
             this.ctx.restore();
         }
+        // A wall Gate is still EXTRUDING (Port 0): the same footprint as a hollow, broken
+        // outline. It blocks nothing yet — it is the warning. Solid-and-hatched vs
+        // hollow-and-dashed is a difference of SHAPE, so the state reads without colour
+        // (§2.6), and it is a static outline: nothing here moves or pulses.
+        if (state.finaleForming && state.finaleForming.length) {
+            this.ctx.save();
+            this.ctx.shadowBlur = 0;
+            this.ctx.strokeStyle = '#4aa3ff';
+            this.ctx.lineWidth = 2;
+            this.ctx.setLineDash([4, 3]);
+            for (const b of state.finaleForming) {
+                this.ctx.strokeRect(b.x + 3, b.y + 3, this.gridSize - 6, this.gridSize - 6);
+            }
+            this.ctx.setLineDash([]);
+            this.ctx.restore();
+        }
 
         // Draw Obstacles (Solid Green)
         if (obstacles) {
@@ -609,7 +625,10 @@ export class Renderer {
             this.ctx.font = '16px "Press Start 2P", monospace';
             this.ctx.fillText(code, midX, midY + 6);
 
-            if (rm || Math.floor(Date.now() / 500) % 2 === 0) { // steady under reduce-motion
+            // The prompt waits out the input grace (GameEngine._continueKeyOk): the screen
+            // never asks for a key it would ignore. One appearance, not a strobe.
+            const ready = !((state.deathGraceMs || 0) > 0);
+            if (ready && (rm || Math.floor(Date.now() / 500) % 2 === 0)) { // steady under reduce-motion
                 this.ctx.fillStyle = '#00ffcc';
                 this.ctx.font = '16px "Press Start 2P", monospace';
                 this.ctx.fillText('PRESS ANY KEY TO CONTINUE', midX, midY + 36);
@@ -1129,11 +1148,23 @@ export class Renderer {
                 this.ctx.fillRect(px, y + g - 5, 2, 2);
             }
             const cxp = x + g / 2, cyp = y + g / 2;
-            if (npc.grant === 'gearMeter') {
-                // a tachometer needle in a dial
+            if (npc.grant === 'gearMeter' || npc.grant === 'redline') {
+                // a tachometer needle in a dial — REDLINE is a gear-gauge part, so it
+                // wears the gauge's glyph. (It fell through to the map pin: {2,2}
+                // stopped granting 'gearMeter', which left this branch unreachable.)
                 this.ctx.strokeStyle = '#04302e'; this.ctx.lineWidth = 2;
                 this.ctx.beginPath(); this.ctx.arc(cxp, cyp + 2, g * 0.28, Math.PI, 0); this.ctx.stroke();
                 this.ctx.beginPath(); this.ctx.moveTo(cxp, cyp + 2); this.ctx.lineTo(cxp + g * 0.18, cyp - g * 0.14); this.ctx.stroke();
+            } else if (npc.grant === 'crumple2') {
+                // a shock lattice: one zigzag strut, the crumple itself. Not a map tool,
+                // so not a map pin.
+                this.ctx.strokeStyle = '#04302e'; this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.moveTo(cxp - g * 0.26, cyp + g * 0.12);
+                this.ctx.lineTo(cxp - g * 0.09, cyp - g * 0.12);
+                this.ctx.lineTo(cxp + g * 0.09, cyp + g * 0.12);
+                this.ctx.lineTo(cxp + g * 0.26, cyp - g * 0.12);
+                this.ctx.stroke();
             } else if (npc.grant === 'coordReadout') {
                 // an address ticker: three dots
                 for (let i = -1; i <= 1; i++) this.ctx.fillRect(cxp + i * 5 - 1, cyp - 1, 3, 3);
@@ -1387,7 +1418,11 @@ export class Renderer {
     // open, with the current room highlighted. Appears once the Topology Map is installed.
     drawMinimap(worldManager, state) {
         if (!worldManager || !state.unlocked.mapModule) return;
-        const roomKeys = Object.keys(worldManager.rooms);
+        // WHERE YOU HAVE BEEN is durable (unlocked.visitedRooms), not "whatever rooms are
+        // cached": death and load both wipe the cache, which used to blank this whole
+        // panel — and hide every Map Pin — until you had walked back through the world.
+        // The cache is unioned in only so a room generated this run is never missing.
+        const roomKeys = [...new Set([...(state.unlocked.visitedRooms || []), ...Object.keys(worldManager.rooms)])];
         if (roomKeys.length < 2) return;
 
         const visited = new Set(roomKeys);

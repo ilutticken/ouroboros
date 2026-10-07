@@ -162,6 +162,14 @@ Game.js block. **[tests/Input.test.js](tests/Input.test.js) pins this manifest**
 tests the *properties* the order exists to provide. If you add a listener, place it by its modality and
 update the manifest deliberately — do not append to make the test pass.
 
+**A held key is one press.** The browser auto-repeats `keydown` while a key is down, so every
+listener that *toggles or confirms* (Options, pause, save/load/pins, the shop, the file menu, dialog
+advance, the death-screen continue) ignores `e.repeat`. Before that rule a held DEL on the file menu
+armed *and* confirmed the erase on its own. Only what should repeat still does: the Options rows,
+steering, and gear taps. The death screen is stricter still — a continue is a fresh, non-modifier
+press after `DEATH_GRACE_MS` (`GameEngine._continueKeyOk`, shared by the ARG recorder at #8 and the
+wake-press at #11 so a key is recorded *and* revives, or does neither).
+
 ---
 
 ## 5. Core mechanics
@@ -326,7 +334,7 @@ mandatory. **The no-UNAVOIDABLE-death law still holds everywhere; "non-lethal" n
 
 ## 8. Project health
 
-**Tests:** ~485 across 10 files, ~2s. **All three I/O boundaries are now covered**, each by the
+**Tests:** ~520 across 10 files, ~2s. **All three I/O boundaries are now covered**, each by the
 technique that boundary needs:
 
 | File | Covers |
@@ -335,7 +343,7 @@ technique that boundary needs:
 | `Act1.test.js` | The wall ring, the coil, Motion Carried, HUSH, Nibble, Heur, the Ascent, Port 0 |
 | `Sprint2.test.js` | The release latch, the canon retcon, the ARG window, Scanner pockets, the economy, Hydratia |
 | `Smoke.test.js` | **Boot + draw**: drives `update()`+`draw()` through every state so a draw-path typo can't ship green |
-| `Input.test.js` | The **keydown listener manifest** + `InputHandler` directly (steering, gear taps, the consumed-Space contract) |
+| `Input.test.js` | The **keydown listener manifest** + `InputHandler` directly (steering, gear taps, the consumed-Space contract) + the **real-key regressions** — what only exists on the path an actual keypress takes (the text hold, the death-screen continue, held keys) |
 | `Audio.test.js` | The **real `AudioEngine`** against a recording fake `AudioContext` — bus topology, the pre-gesture contract, a11y, the wub throttle |
 | `Render.test.js` | The **recording canvas** — save/restore balance, NaN geometry, the shake, the era palette, the §2.6 text floor |
 | `Game.test.js` · `Snake.test.js` · `StateManager.test.js` | Unit-level basics |
@@ -374,7 +382,7 @@ routinely cite the playtest that motivated a fix.
 ```bash
 npm start      # npx serve -p 8080 .   → http://localhost:8080
 npm test       # vitest, watch mode
-npm run check  # lint + tests — what CI runs (~485 tests, ~2s)
+npm run check  # lint + tests — what CI runs (~520 tests, ~2s)
 npm run lint   # eslint . (add :fix to auto-fix)
 ```
 

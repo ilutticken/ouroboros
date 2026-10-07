@@ -153,6 +153,10 @@ export class ShopManager {
             // While the shop is open it OWNS the keyboard: stop the event reaching the
             // later window listeners (pause toggle, movement buffering, pivot).
             e.stopImmediatePropagation();
+            // A held key is ONE press. Most rows can only be bought once, but Quantcy's
+            // deposits repeat by design — and auto-repeat on a held '1' banked your whole
+            // body ten Data at a time before you could let go.
+            if (e.repeat) return;
 
             if (e.key === 'Escape') { this.close(); return; }
             const it = this.items.find(i => i.key === e.key);

@@ -283,13 +283,21 @@ export const NpcMethods = {
 
     // Denny: apologetic, non-blocking. First meet drops his Sector Map beside him (2-Bit
     // chimes in); after that he just waves you through.
+    //
+    // "FIRST MEET" IS THE DURABLE FLAG, NOT THE NPC. Death wipes the room cache, so a
+    // memory kept on the cached sprite (npc.met) reset with every respawn and he
+    // re-introduced himself from the top each time — the same bug Gate had (playtest
+    // round 4), and the same rule: story memory derives from `unlocked`. The MAP is
+    // decoupled from the greeting on purpose: die() re-arms an unclaimed drop, and that
+    // rescue used to work only BECAUSE he forgot you. He remembers now, and still
+    // re-drops whenever the map is neither on the floor nor installed.
     npcDenny(npc) {
         this.state.gameState = 'DIALOG';
+        const firstMeet = !this.state.unlocked.dennyMet;
         this.state.unlocked.dennyMet = true;
-        const firstMeet = !npc.met;
         npc.met = true;
         const lines = firstMeet ? npc.dialog : DENNY.whisper;
-        const dropMap = firstMeet && !this.state.unlocked.dennyMapDropped && !this.state.unlocked.mapModule;
+        const dropMap = !this.state.unlocked.dennyMapDropped && !this.state.unlocked.mapModule;
         this.dialogManager.start(lines, () => {
             this.state.gameState = 'PLAYING';
             if (dropMap) {

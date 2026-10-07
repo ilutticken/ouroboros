@@ -1480,6 +1480,103 @@ describe('The Ascent — Beat 7, the Fall-Through, the Override', () => {
         expect(game._gate3Collide()).toBe(true);
         expect(game.state.gameState).toBe('DEAD');
     });
+
+    // --- THE CATCH MAY NEVER KILL (the 2026-10 review pass) ------------------------------
+    // The catch re-pointed your heading at the door you entered by — which is BEHIND you
+    // whenever you are making progress. Caught driving for the exit, that was a 180 into
+    // your own neck and die('self') on the next tick. The older catch test above could not
+    // see it: it uses a one-block worm moving sideways.
+    const fallThrough = (game) => {
+        const u = game.state.unlocked;
+        u.borders = true; u.ascentArmed = true;
+        game.worldManager.currentRoomX = 5; game.worldManager.currentRoomY = -2;
+        game.apple = { x: 300, y: 300 }; game.obstacles = []; game.glitches = []; game.stamps = [];
+        game._roomEntryDir = { x: 0, y: -1 }; // came in through the SOUTH door, heading north
+    };
+
+    it('caught while driving AWAY from the entry door: crumpled and thrown — never a self-bite', () => {
+        const game = newGame();
+        fallThrough(game);
+        game.snake.body = [];
+        for (let i = 0; i < 9; i++) game.snake.body.push({ x: 200, y: 120 + i * 20 }); // heading north
+        game.state.score = 8;
+        game.input.direction = { x: 0, y: -20 }; game.input.nextDirection = { x: 0, y: -20 };
+        const denny = new NPC(220, 120, 20, 'denny2', []); // beside the head
+        game.npcs = [denny];
+
+        game.update(100); // his clock fires the catch, then a full move-tick runs on it
+
+        expect(game.state.gameState).toBe('PLAYING');                // NOT die('self')
+        expect(game.input.direction).toEqual({ x: 0, y: 20 });       // hurled back toward the south door
+        expect(game.snake.body.length + game.pendingUnfold).toBe(9); // every segment kept...
+        expect(game.state.score).toBe(8);                            // ...and no Data changed hands
+        expect(game.gear).toBe(0);
+        expect(denny.stunMs).toBeGreaterThan(0);
+        // ...and it stays survivable while the body re-extrudes down its own old lane
+        for (let i = 0; i < 5; i++) game.update(100);
+        expect(game.state.gameState).toBe('PLAYING');
+    });
+
+    it('he will not throw you INTO the wall: pressed against the entry wall, you keep your heading', () => {
+        const game = newGame();
+        fallThrough(game);
+        const bottom = game.ringBottom - 20; // the interior row beside the south (entry) wall
+        const wp = game.worldManager.getWeakPoint(5, -2, 'down');
+        const x = [80, 300].find(c => !(c >= wp.start && c <= wp.end)); // a column that is NOT the doorway
+        game.snake.body = [{ x, y: bottom }, { x: x - 20, y: bottom }, { x: x - 40, y: bottom }];
+        game.state.score = 2;
+        game.input.direction = { x: 20, y: 0 }; game.input.nextDirection = { x: 20, y: 0 };
+        const denny = new NPC(x, bottom - 20, 20, 'denny2', []);
+        game.npcs = [denny];
+
+        game.update(100);
+
+        expect(game.state.gameState).toBe('PLAYING');           // the old throw: straight into the wall
+        expect(game.input.direction).toEqual({ x: 20, y: 0 });  // heading kept — nowhere to be thrown TO
+        expect(game.snake.body.length).toBe(3);                 // and so no crumple either
+        expect(game.gear).toBe(0);                              // momentum is still forfeit
+        expect(denny.stunMs).toBeGreaterThan(0);
+    });
+
+    it('a worm that is HOLDING is not turned or moved by a catch (the hold is inviolable)', () => {
+        // The head has no face: a heading changed while you stood still would be a state
+        // you cannot see — you press up, and the worm drives down and out of the room.
+        const game = newGame();
+        fallThrough(game);
+        game.snake.body = [{ x: 200, y: 200 }, { x: 200, y: 220 }, { x: 200, y: 240 }];
+        game.input.direction = { x: 0, y: -20 }; game.input.nextDirection = { x: 0, y: -20 };
+        game._textHold = true;
+        const denny = new NPC(220, 200, 20, 'denny2', []);
+        game.npcs = [denny];
+
+        expect(game._denny2Catch(denny)).toBe(true);
+
+        expect(game.input.direction).toEqual({ x: 0, y: -20 });
+        expect(game.snake.body.length).toBe(3);
+        expect(game._textHold).toBe(true);
+        expect(denny.stunMs).toBeGreaterThan(0); // he is still "satisfied for a beat"
+    });
+
+    it('a stamp never lands on a cell the head can enter THIS tick', () => {
+        // Stamps are laid before the worm moves, so one beside the head could be driven
+        // into before it had ever been drawn.
+        const game = newGame();
+        fallThrough(game);
+        const denny = new NPC(300, 300, 20, 'denny2', []);
+        denny.stunMs = 999999;
+        game.npcs = [denny];
+        game.snake.body = [{ x: 200, y: 200 }, { x: 180, y: 200 }];
+        game.input.direction = { x: 20, y: 0 };
+        game._tailPrev = { x: 200, y: 220 };  // beside the head, one down-turn away
+        game.updateDenny2();
+        expect(game.stamps.some(s => s.x === 200 && s.y === 220)).toBe(false);
+
+        // ...but the one cell directly BEHIND the head is fair: a 180 is not an input.
+        game.snake.body = [{ x: 200, y: 200 }];
+        game._tailPrev = { x: 180, y: 200 };
+        game.updateDenny2();
+        expect(game.stamps.some(s => s.x === 180 && s.y === 200)).toBe(true);
+    });
 });
 
 // ---------------------------------------------------------------------------------
@@ -1764,6 +1861,203 @@ describe('Port 0 — the rigidity funnel and the reboot', () => {
         expect(game.glitches[0].x).toBe(220);       // and NOT shoved off position
         expect(game.state.score).toBe(1);           // a harmless bonk
         expect(game.snake.body.length).toBe(2);
+    });
+
+    // --- NOTHING IS LETHAL ON THE TICK IT APPEARS (the 2026-10 review pass) -------------
+    // Walls are born on Gate's own row. They used to be solid at once — and his cell was
+    // part of them, so stepping onto him (the WIN) was a wall death on about one tick in
+    // eleven, because the move-tick resolves walls before bumps. The "reaching Gate"
+    // tests above call npcGateFinal directly, so that ordering was never exercised.
+
+    it('a freshly extruded wall is an OUTLINE first — it blocks nothing for one full interval', () => {
+        const game = finaleGame();
+        const gate = new NPC(200, 40, 20, 'gatefinal', []);
+        game.npcs = [gate, new NPC(200, 340, 20, 'dennyfinal', [])];
+        game.glitches = [];
+        game.snake.body = [{ x: 60, y: 300 }];
+        for (let t = 0; t < 60 && !(game._finale && game._finale.rows.length); t++) { game._tick++; game.updateGateFinal(); }
+        const wall = game._finale.rows[0];
+
+        expect(wall.forming).toBe(game.FINALE_WALL_TICKS);              // born forming...
+        expect(game._finaleWallCells().length).toBe(0);                  // ...so nothing is solid
+        expect(game._finaleWallCells(true).length).toBeGreaterThan(0);   // but it is DRAWN: the telegraph
+        const cell = game._finaleWallCells(true)[0];
+        game.snake.body = [{ x: cell.x, y: cell.y }];                    // a head standing right in it
+        expect(game._finaleCollide()).toBe(false);
+        expect(game.state.gameState).toBe('PLAYING');
+
+        for (let i = 0; i < game.FINALE_WALL_TICKS; i++) { game._tick++; game.updateGateFinal(); }
+        expect(wall.forming).toBe(0);                                    // one interval later it sets
+        expect(game._finaleWallCells().length).toBeGreaterThan(0);
+        expect(wall.r * 20).toBeGreaterThan(gate.y);                     // ...and it has left his row
+    });
+
+    it("no SOLID wall ever shares Gate's row, and his own cell is never wall", () => {
+        const game = finaleGame();
+        const gate = new NPC(200, 40, 20, 'gatefinal', []);
+        game.npcs = [gate, new NPC(200, 340, 20, 'dennyfinal', [])];
+        game.glitches = [];
+        game.snake.body = [{ x: 60, y: 300 }];
+        for (let t = 0; t < 400; t++) {
+            game._tick++; game.updateGateFinal();
+            expect(game._finaleWallCells().some(c => c.y === gate.y), `tick ${t}`).toBe(false);
+        }
+        // The guarantee that survives someone retuning the constants: even a solid wall
+        // placed ON his row by hand leaves the cell that ends the fight open.
+        game._finale.rows = [{ r: gate.y / 20, holes: [15] }];
+        expect(game._finaleWallCells().some(c => c.y === gate.y)).toBe(true);
+        expect(game._finaleWallCells().some(c => c.x === gate.x && c.y === gate.y)).toBe(false);
+    });
+
+    it('REACHING Gate through the real move-tick wins, wall forming on his row or not', () => {
+        const game = finaleGame();
+        const gate = new NPC(200, 40, 20, 'gatefinal', []);
+        game.npcs = [gate, new NPC(60, 340, 20, 'dennyfinal', [])];
+        game.glitches = [];
+        game.snake.body = [{ x: 200, y: 60 }, { x: 200, y: 80 }];
+        game.state.score = 1;
+        game._finale = { rows: [{ r: 2, holes: [15], forming: 3 }], t: 0, spawn: 0 };
+
+        step(game, { x: 0, y: -20 }); // the head drives onto him, through the whole collision pipeline
+
+        expect(game.state.gameState).toBe('DIALOG'); // the paradox scene — not die('finale')
+        finishDialog(game);
+        expect(game.state.unlocked.finaleDone).toBe(true);
+    });
+
+    it('Denny never lays a stamp beside your head on the tick you could drive into it', () => {
+        // He moves before you do. Tailgating him used to be a one-in-four death by a
+        // DENIED that had not been drawn yet.
+        const game = finaleGame();
+        const denny = new NPC(100, 340, 20, 'dennyfinal', []);
+        game.npcs = [new NPC(200, 40, 20, 'gatefinal', []), denny];
+        game.glitches = [];
+        game.apple = { x: 300, y: 100 };
+        // You are driving east one row ABOVE him; he is directly under your head. The
+        // cell he is about to leave is one down-turn away from you.
+        game.snake.body = [{ x: 100, y: 320 }, { x: 80, y: 320 }];
+        game.input.direction = { x: 20, y: 0 };
+        game._tick = game.FINALE_DENNY_TICKS; // a tick on which he steps
+
+        game.updateGateFinal();
+
+        expect(denny.x).toBe(120);                                             // he stepped on...
+        expect(game.stamps.some(s => s.x === 100 && s.y === 340)).toBe(false); // ...and left the cell beside your head alone
+
+        // The same step with you two rows clear: the floor behind you hardens as designed.
+        game.snake.body = [{ x: 100, y: 280 }, { x: 80, y: 280 }];
+        game._tick = 2 * game.FINALE_DENNY_TICKS;
+        game.updateGateFinal();
+        expect(game.stamps.some(s => s.x === 120 && s.y === 340)).toBe(true);
+    });
+
+    it('Denny only hardens floor that is BEHIND you — the entry strip is never walled off from Gate', () => {
+        // "The room fills from behind" was the design; the code stamped every cell wherever
+        // you were, and his second row runs wall to wall. A worm still in the entry strip
+        // was sealed off from Gate at tick 288 (8.6s at gear-3 cadence), the door already
+        // re-sealed behind it: a soft-lock, and the hidden timer the slow sweep was meant
+        // not to be.
+        const game = makeGame({ width: 1000, height: 560 }); // the shipping board — the geometry is the bug
+        const u = game.state.unlocked;
+        u.borders = true; u.finaleIntroSeen = true;
+        game.worldManager.currentRoomX = 5; game.worldManager.currentRoomY = -5;
+        delete game.worldManager.rooms['5,-5'];
+        const room = game.worldManager.getOrCreateRoom(u);
+        game.npcs = room.npcs; game.glitches = []; game.obstacles = []; game.stamps = [];
+        game.apple = null; // an apple in his row leaves a lucky hole; take the luck out
+        const gate = game.npcs.find(n => n.id === 'gatefinal');
+        game.snake.body = [{ x: 25 * 20, y: 27 * 20 }]; // parked in the south doorway
+        game.input.direction = { x: 0, y: -20 };
+
+        for (let t = 0; t < 1200; t++) { game._tick++; game.updateGateFinal(); }
+        expect(game.stamps.length).toBe(0); // nothing is behind a worm that has not left the door
+
+        // Mid-room now: the floor behind you closes — and ONLY behind you.
+        game.snake.body = [{ x: 25 * 20, y: 10 * 20 }];
+        for (let t = 0; t < 1200; t++) { game._tick++; game.updateGateFinal(); }
+        expect(game.stamps.length).toBeGreaterThan(40);
+        expect(game.stamps.every(s => s.y > 10 * 20)).toBe(true);
+        expect(gate.y).toBeLessThan(10 * 20); // Gate is on the side that stays open
+    });
+});
+
+// ---------------------------------------------------------------------------------
+// A CRUMPLE BOUNCE BACKS OUT OF WHATEVER THE HEAD STEPPED ONTO. bounce() only knew
+// obstacles and stamps, so off Gate's ring, a Port 0 wall or a Heur brick it left the
+// head INSIDE the block and kept the unpaid head segment — one segment of mass with no
+// Data behind it per bounce (the mirror of the phantom-Data mint it had already fixed).
+describe('A Crumple bounce backs out of every post-move hazard', () => {
+    beforeEach(mountDom);
+
+    const ledgerBalanced = (game) =>
+        game.state.score === game.snake.body.length - 1 - game.riderCount + game.pendingUnfold;
+
+    // A 15-long worm (14 Data) in column 100, head at (100,40), about to drive UP into
+    // (100,20) — the top interior row, where each case parks its hazard.
+    const HAZARD = { x: 100, y: 20 };
+    const stage = (game, rx, ry) => {
+        const u = game.state.unlocked;
+        u.borders = true; u.ascentArmed = true;
+        game.state.upgrades.crumpleLevel = 1;
+        game.worldManager.currentRoomX = rx; game.worldManager.currentRoomY = ry;
+        game.apple = { x: 300, y: 300 }; game.obstacles = []; game.glitches = []; game.npcs = []; game.stamps = [];
+    };
+    const longWorm = (game) => {
+        game.snake.body = [];
+        for (let i = 0; i < 15; i++) game.snake.body.push({ x: 100, y: 40 + i * 20 });
+        game.state.score = 14;
+        game.input.direction = { x: 0, y: -20 };
+    };
+    const expectCleanBounce = (game) => {
+        expect(game.state.gameState).toBe('PLAYING');            // survived
+        expect(game.snake.head).toMatchObject({ x: 100, y: 40 }); // backed OUT of the block
+        expect(game.state.score).toBe(4);                        // one real 10-shed
+        expect(ledgerBalanced(game)).toBe(true);                 // and no phantom segment
+    };
+
+    it('an obstacle (the case that always worked)', () => {
+        const game = newGame();
+        stage(game, 3, 3);
+        game.obstacles = [{ ...HAZARD }];
+        longWorm(game);
+        step(game, { x: 0, y: -20 });
+        expectCleanBounce(game);
+    });
+
+    it("Gate's rotating ring", () => {
+        const game = newGame();
+        stage(game, 5, -3);
+        game.npcs = [new NPC(200, 40, 20, 'gate3', [])];
+        game.snake.body = [{ x: 200, y: 300 }]; // seed the aperture at the BOTTOM, away from the test
+        game.updateGate3();
+        expect(game._gate3Blocks.some(b => b.x === HAZARD.x && b.y === HAZARD.y)).toBe(true);
+        longWorm(game);
+        step(game, { x: 0, y: -20 });
+        expectCleanBounce(game);
+    });
+
+    it("Port 0's advancing wall", () => {
+        const game = newGame();
+        stage(game, 5, -5);
+        game.npcs = [new NPC(200, 40, 20, 'gatefinal', [])];
+        game._finale = { rows: [{ r: 1, holes: [15] }], t: 0, spawn: 0 };
+        longWorm(game);
+        step(game, { x: 0, y: -20 });
+        expectCleanBounce(game);
+    });
+
+    it("Heur's database", () => {
+        const game = newGame();
+        stage(game, 5, -1);
+        game.heur = {
+            cols: 20, rows: 20, far: 'up', goal: 'down',
+            bricks: [{ c: HAZARD.x / 20, r: HAZARD.y / 20, hp: 1, heur: false }],
+            ping: { c: 15, r: 15, sc: 1, sr: 1, k: 0, axis: 'v', phase: 0, hot: 0 },
+            brickHits: 0, tick: 0, warnHead: false, pingMs: 0,
+        };
+        longWorm(game);
+        step(game, { x: 0, y: -20 });
+        expectCleanBounce(game);
     });
 });
 

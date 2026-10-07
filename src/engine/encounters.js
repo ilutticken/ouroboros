@@ -62,7 +62,13 @@ export const EncounterMethods = {
         const d = this.input.direction;
         if (d.x === 0 && d.y === 0) return;
         const nx = this.snake.head.x + d.x, ny = this.snake.head.y + d.y;
-        if (nx < 0 || nx >= this.canvas.width || ny < 0 || ny >= this.canvas.height) return; // wall: hold position
+        // The soft wall is the WALL RING, not the canvas edge: the interior model keeps
+        // every entity out of the outer cell, and a performance that let the head into
+        // it handed you back to PLAYING (ESC) standing inside the wall band.
+        const lo = this.state.unlocked.borders ? this.gridSize : 0;
+        const hiX = this.state.unlocked.borders ? this.ringRight : this.canvas.width;
+        const hiY = this.state.unlocked.borders ? this.ringBottom : this.canvas.height;
+        if (nx < lo || nx >= hiX || ny < lo || ny >= hiY) return; // wall: hold position
         this.snake.move(d, this.canvas.width, this.canvas.height, false);
         this.shrinkOrUnfold(); // pop the tail — a performance never grows you
         this._encoreProcess();
@@ -126,6 +132,7 @@ export const EncounterMethods = {
         this.state.unlocked.cadenzaFound = true;
         this.saveManager.markEncoreUnlocked(); // global: unlocks her title-screen cameo + the Void Ambient
         if ((this.state.unlocked.musicLayer || 0) < 1) this.state.unlocked.musicLayer = 1;
+        this._auditionLayer = null; // a real boot ends any dev preview (M) — the true layer plays
         this.audio.setMusicLayer(this.state.unlocked.musicLayer); // Cadenza's Locked Groove — Layer 1
         this.state.gameState = 'DIALOG';
         this.dialogManager.start(CADENZA_ENCORE.success, () => { this.state.gameState = 'PLAYING'; });
@@ -502,7 +509,7 @@ export const EncounterMethods = {
         const g = this.gridSize;
         const hd = this.snake.head;
         if (!h.bricks.some(b => b.c * g === hd.x && b.r * g === hd.y)) return false;
-        this.die('heur');
+        this.die('heur', { steppedOn: true }); // the head is ON the brick: a bounce backs it out
         return true;
     },
 
@@ -642,7 +649,11 @@ export const EncounterMethods = {
         } else if (this._tailPrev) {
             const t = this._tailPrev;
             const vacated = !this.snake.body.some(s => s.x === t.x && s.y === t.y);
-            const occupied = (this.apple && this.apple.x === t.x && this.apple.y === t.y)
+            // Never a cell the head can enter THIS tick (_headCanEnter): this runs before
+            // your move, so a worm circling one cell behind its own tail would drive into
+            // a stamp that had not been drawn yet. (The wake just stays open there.)
+            const occupied = this._headCanEnter(t.x, t.y)
+                || (this.apple && this.apple.x === t.x && this.apple.y === t.y)
                 || this.npcs.some(n => n.x === t.x && n.y === t.y)
                 || (this.dataMotes || []).some(m => m.x === t.x && m.y === t.y)
                 || this.stamps.some(s => s.x === t.x && s.y === t.y);
@@ -653,28 +664,83 @@ export const EncounterMethods = {
         this._denny2Catch(denny);
     },
 
+    // Could the head step into (x, y) on THIS move-tick? Adjacent, and not the one cell
+    // directly behind it (a 180 is not an input the worm can make). No stamp may land on
+    // such a cell: stamps are laid before the worm moves, so one there would be lethal
+    // before it had ever been drawn.
+    _headCanEnter(x, y) {
+        const h = this.snake.head, d = this.input.direction;
+        if (Math.abs(x - h.x) + Math.abs(y - h.y) !== this.gridSize) return false;
+        return !(x === h.x - d.x && y === h.y - d.y);
+    },
+
+    // Is (x, y) a cell the head can be THROWN into and live? The throw takes the wheel,
+    // so its first step has to be one the player could never be killed by.
+    _throwCellSafe(x, y) {
+        // Outward from a ring cell: the head only ever stands in the ring inside a
+        // doorway, and at gear 0 (a catch zeroes the gearbox) a doorway is a walk-through
+        // or a bonk, never a death.
+        if (x < 0 || y < 0 || x >= this.canvas.width || y >= this.canvas.height) return true;
+        if (this.state.unlocked.borders
+            && (x < this.ringLeft || x >= this.ringRight || y < this.ringTop || y >= this.ringBottom)) {
+            // Into the wall ring: survivable only where that wall has a doorway.
+            const dir = x < this.ringLeft ? 'left' : x >= this.ringRight ? 'right'
+                : y < this.ringTop ? 'up' : 'down';
+            const wp = this.worldManager.getWeakPoint(this.worldManager.currentRoomX, this.worldManager.currentRoomY, dir);
+            const cross = (dir === 'up' || dir === 'down') ? x : y;
+            return !!wp && cross >= wp.start && cross <= wp.end;
+        }
+        const at = (o) => o.x === x && o.y === y;
+        return !((this.obstacles || []).some(at) || (this.stamps || []).some(at) || (this.glitches || []).some(at));
+    },
+
     // Adjacent to your head = CAUGHT: thrown back toward the door you entered through
     // (your whole visit is DENIED), momentum gone, local stamps voided so the throw is
     // always survivable. Returns true when a catch fired.
+    //
+    // "ALWAYS SURVIVABLE" WAS NOT TRUE, and the first version of this shipped a forced
+    // death: the throw only re-pointed your heading. The door you entered by is BEHIND
+    // you whenever you are making progress, so being caught while driving for the exit —
+    // the ordinary case — was a 180 into your own neck, and die('self') on the next tick
+    // (a full reset without a Crumple Buffer). Three rules now make the promise real:
+    //   1. He CRUMPLES you before he throws you: the body folds under the head (the
+    //      bounce's fold, with nothing shed — no Data changes hands) and re-extrudes as
+    //      you go. A length-1 worm can be pointed anywhere; that is the whole trick.
+    //   2. He will not throw you INTO something: if the cell the throw would land you
+    //      in is wall, furniture, a stamp or corruption, you keep your own heading and
+    //      only lose your momentum.
+    //   3. A worm that is HOLDING (the text hold) is not turned or moved at all. The
+    //      hold's promise is that nothing happens to you until you steer — and the head
+    //      has no face, so a heading changed while you stood still would be a state you
+    //      could not see ("I pressed up and went down").
     _denny2Catch(denny) {
         if (denny.stunMs > 0) return false;
         const g = this.gridSize;
         const adj = Math.abs(denny.x - this.snake.head.x) + Math.abs(denny.y - this.snake.head.y) === g;
         if (!adj) return false;
         const entry = this._roomEntryDir || { x: 0, y: 0 };
+        const d = this.input.direction;
         let throwDir;
         if (entry.x !== 0 || entry.y !== 0) {
             throwDir = { x: (-entry.x || 0) * g, y: (-entry.y || 0) * g }; // back toward the entry door (|| 0 kills a stray -0)
         } else {
-            const d = this.input.direction;
             throwDir = (d.x || d.y) ? { x: -d.x || 0, y: -d.y || 0 } : { x: 0, y: g };
         }
-        this.input.direction = { ...throwDir };
-        this.input.nextDirection = { ...throwDir };
+        const hx = this.snake.head.x, hy = this.snake.head.y;
+        // Void the paperwork around you FIRST, so rule 2 judges the floor as thrown-on.
+        this.stamps = this.stamps.filter(s => Math.max(Math.abs(s.x - hx), Math.abs(s.y - hy)) > 2 * g);
+
+        const moving = (d.x !== 0 || d.y !== 0) && !this._textHold;
+        const turning = throwDir.x !== d.x || throwDir.y !== d.y;
+        if (moving && turning && this._throwCellSafe(hx + throwDir.x, hy + throwDir.y)) {
+            const total = this.snake.body.length + this.pendingUnfold;
+            this.snake.body = [{ x: hx, y: hy }];
+            this.pendingUnfold = total - 1; // every segment kept — riders included, they are positional
+            this.input.direction = { ...throwDir };
+            this.input.nextDirection = { ...throwDir };
+        }
         this.gear = 0; this.speed = this.baseSpeed;
         this.audio.playDenied();
-        const hx = this.snake.head.x, hy = this.snake.head.y;
-        this.stamps = this.stamps.filter(s => Math.max(Math.abs(s.x - hx), Math.abs(s.y - hy)) > 2 * g);
         this._stampStun = 6;
         this._tailPrev = null;
         denny.stunMs = 900; // satisfied for a beat — you get a running start
@@ -863,7 +929,7 @@ export const EncounterMethods = {
         if (this.worldManager.currentRoomX !== 5 || this.worldManager.currentRoomY !== -3) return false;
         const h = this.snake.head;
         if (!blocks.some(b => b.x === h.x && b.y === h.y)) return false;
-        this.die('gate');
+        this.die('gate', { steppedOn: true }); // the head is ON the block: a bounce backs it out
         return true;
     },
 
@@ -944,8 +1010,23 @@ export const EncounterMethods = {
         if (!this._finale) this._finale = { rows: [], t: 0, spawn: this.FINALE_SPAWN_TICKS - 4 };
         const f = this._finale;
 
+        // 0) Walls still EXTRUDING (step 1) count down — before this tick's spawn, so a
+        //    new wall gets its whole interval of warning rather than one tick short.
+        for (const w of f.rows) if (w.forming > 0) w.forming--;
+
         // 1) Gate extrudes a new wall at the north edge, with one or two holes. The holes
         //    are what keep the squeeze survivable — the room never fully closes.
+        //
+        //    A NEW WALL IS NOT SOLID YET. It is born on Gate's own row (he stands at
+        //    r 2) and used to be lethal on the tick it first existed — and every third
+        //    wall is born on a march tick, so it first appeared one row further south
+        //    with no warning frame at all. Worse, Gate's cell was part of it: stepping
+        //    onto him, which is the WIN, was a wall death on roughly one tick in eleven
+        //    (the move-tick resolves walls before bumps). Same class as the Override's
+        //    ring, same fix: nothing may be lethal on the tick it first becomes visible.
+        //    For its first FINALE_WALL_TICKS it is a hollow outline (Renderer) that
+        //    blocks nothing. The march period is that same constant, so by the time it
+        //    sets it has always stepped off his row — the door he holds is never walled.
         f.spawn++;
         if (f.spawn >= this.FINALE_SPAWN_TICKS) {
             f.spawn = 0;
@@ -954,7 +1035,7 @@ export const EncounterMethods = {
             for (let i = 0; i < holeCount; i++) {
                 holes.push(2 + Math.floor(Math.random() * Math.max(1, cols - 5)));
             }
-            f.rows.push({ r: 2, holes });
+            f.rows.push({ r: 2, holes, forming: this.FINALE_WALL_TICKS });
             this.audio.playMaterialize(); // the room grows another rule
         }
 
@@ -990,7 +1071,26 @@ export const EncounterMethods = {
                 denny.sweep *= -1;
             }
             // Stamp the cell he just left — never under the worm, the apple, or a boss.
-            const taken = this.stamps.some(s => s.x === prev.x && s.y === prev.y)
+            //
+            // ...AND NEVER A CELL YOUR HEAD CAN ENTER THIS TICK (_headCanEnter). He moves
+            // before you do, so a stamp laid beside your head could be driven into before
+            // it had ever been drawn: tailgating him was a one-in-four death by a DENIED
+            // that did not exist yet. Nothing Denny does may kill you.
+            //
+            // ...AND ONLY FLOOR THAT IS ALREADY BEHIND YOU — strictly south of your head
+            // (Port 0 has one door, and it is the south one). "The room fills from
+            // BEHIND" was the design; the code stamped every cell regardless of where you
+            // were, and his second row runs wall to wall, so a worm still in the entry
+            // strip was sealed off from Gate after 288 ticks (8.6s at gear-3 cadence) with
+            // the door already re-sealed behind it. A soft-lock, and exactly the hidden
+            // timer the slow sweep was meant not to be. With this rule the last stamp is
+            // always laid while you stand in untouched floor that runs clear to Gate, and
+            // nothing is laid again until you are back in it — so the way you came is
+            // still open. The rising floor now only ever closes the way BACK.
+            const behindYou = prev.y > this.snake.head.y;
+            const taken = !behindYou
+                || this._headCanEnter(prev.x, prev.y)
+                || this.stamps.some(s => s.x === prev.x && s.y === prev.y)
                 || this.snake.body.some(s => s.x === prev.x && s.y === prev.y)
                 || (this.apple && this.apple.x === prev.x && this.apple.y === prev.y)
                 || this.npcs.some(n => n !== denny && n.x === prev.x && n.y === prev.y);
@@ -1007,15 +1107,26 @@ export const EncounterMethods = {
         }
     },
 
-    // The live cells of Gate's advancing walls (collision + render).
-    _finaleWallCells() {
+    // The live cells of Gate's advancing walls (collision + render). By default the
+    // SOLID ones; `forming = true` returns the walls still extruding instead (render
+    // only — an outline that blocks nothing; see updateGateFinal step 1).
+    //
+    // Gate's own cell is never part of a wall, whatever the tuning: reaching him is how
+    // the fight is won, so the one cell that ends it can never also be the one that
+    // kills you. (Under the shipped constants a solid wall never shares his row at
+    // all; this is the guarantee that survives someone retuning them.)
+    _finaleWallCells(forming = false) {
         if (!this._finale) return [];
         const g = this.gridSize, cols = this._cols;
+        const gate = (this.npcs || []).find(n => n.id === 'gatefinal');
         const out = [];
         for (const w of this._finale.rows) {
+            if ((w.forming > 0) !== forming) continue;
             for (let c = 1; c <= cols - 2; c++) {
                 if (w.holes.some(h => c >= h && c <= h + 2)) continue; // a 3-cell hole
-                out.push({ x: c * g, y: w.r * g });
+                const x = c * g, y = w.r * g;
+                if (gate && gate.x === x && gate.y === y) continue;
+                out.push({ x, y });
             }
         }
         return out;
@@ -1027,7 +1138,7 @@ export const EncounterMethods = {
         if (this.worldManager.currentRoomX !== 5 || this.worldManager.currentRoomY !== -5) return false;
         const h = this.snake.head;
         if (!this._finaleWallCells().some(c => c.x === h.x && c.y === h.y)) return false;
-        this.die('finale');
+        this.die('finale', { steppedOn: true }); // the head is ON the wall: a bounce backs it out
         return true;
     },
 
@@ -1061,6 +1172,7 @@ export const EncounterMethods = {
                 this.narrative.printMessage(ARCHITECT.motionCarried);
             }
             if ((u.musicLayer || 0) < 2) u.musicLayer = 2;
+            this._auditionLayer = null; // a real boot ends any dev preview (M)
             this.audio.setMusicLayer(u.musicLayer); // the bassline has an owner
             // The Architect's last word — a half-line the era-16 snap cuts off. Explains
             // his absence from his own act's climax (Gate stopped forwarding; the reboot

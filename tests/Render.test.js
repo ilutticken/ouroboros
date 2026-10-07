@@ -266,6 +266,44 @@ describe('Renderer — frame invariants', () => {
             }
         });
 
+        it('the death prompt waits out the input grace — it never asks for a key it would ignore', () => {
+            const game = bootGame();
+            fullyUnlocked(game);
+            game.settings.reduceMotion = true; // a steady prompt: no blink phase for the test to dodge
+            game.state.gameState = 'DEAD';
+            const texts = (ops) => ops.filter(o => o.op === 'fillText').map(o => o.args[0]);
+
+            game._deathGraceMs = 400;          // record() advances one 40ms frame: still inside the grace
+            const during = texts(record(game, 1));
+            expect(during).toContain('SIGNAL LOST');
+            expect(during).not.toContain('PRESS ANY KEY TO CONTINUE');
+
+            game._deathGraceMs = 0;
+            expect(texts(record(game, 1))).toContain('PRESS ANY KEY TO CONTINUE');
+        });
+
+        it("Port 0's forming walls draw as hollow outlines, the solid ones filled — shape, not colour", () => {
+            const game = bootGame();
+            fullyUnlocked(game);
+            game.state.gameState = 'PLAYING';
+            game.worldManager.currentRoomX = 5; game.worldManager.currentRoomY = -5;
+            game.npcs = [new NPC(200, 40, 20, 'gatefinal', [])];
+            game.glitches = []; game.obstacles = [];
+            game._finale = { rows: [{ r: 6, holes: [3] }, { r: 2, holes: [3], forming: 4 }], t: 0, spawn: 0 };
+            const ctx = recordingCtx();
+            game.renderer.ctx = ctx;
+            game.draw();                       // (no update: the cadence must not move the rows)
+            const ops = ctx.__ops;
+            const row = (y) => (o) => o.args[1] >= y && o.args[1] < y + 20;
+            // the solid wall on row 6: filled cells
+            expect(ops.filter(o => o.op === 'fillRect' && o.args[2] === 18).filter(row(120)).length).toBeGreaterThan(5);
+            // the forming wall on row 2: stroked outlines only, dashed, and NO fills on that row's wall cells
+            expect(ops.some(o => o.op === 'setLineDash' && o.args[0].length === 2)).toBe(true);
+            expect(ops.filter(o => o.op === 'strokeRect' && o.args[2] === 14).filter(row(40)).length).toBeGreaterThan(5);
+            expect(badGeometry(ops)).toEqual([]);
+            expect(count(ops, 'save')).toBe(count(ops, 'restore'));
+        });
+
         it('paints the void before the shake, so no seam shows at the edges', () => {
             // The clear must be the FIRST op of the frame and must precede any translate,
             // or a shaking frame exposes an unpainted band at the canvas edge.

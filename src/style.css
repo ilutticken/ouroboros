@@ -245,7 +245,9 @@ button:hover {
 
 #dialog-prompt {
     margin-top: calc(14px * var(--ui-scale));
-    font-size: calc(12px * var(--ui-scale));
+    /* Was 12px: the one line in the dialog box under the §2.6 16px floor — and it is the
+       line that tells you which key to press. */
+    font-size: calc(16px * var(--ui-scale));
     color: #00ffcc;
     text-align: right;
     animation: blink 1s infinite;
@@ -253,6 +255,14 @@ button:hover {
 
 @keyframes blink {
     50% { opacity: 0; }
+}
+
+/* REDUCE MOTION reaches the DOM too. The canvas honoured the setting (every pulse and
+   blink holds steady) while this prompt kept strobing at 1Hz beside it — §2.6 says
+   nothing strobes. GameEngine.applySettings mirrors the in-game toggle (which itself
+   defaults from the OS preference) onto the root element as this class. */
+.reduce-motion #dialog-prompt {
+    animation: none;
 }
 
 /* Also a percentage of the BOARD (it already lived inside #game-wrapper, which is only

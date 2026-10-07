@@ -24,9 +24,14 @@ export class DialogManager {
         this.currentDialog = null;
         this.lineIndex = 0;
         this.onComplete = null;
+        // How many boxes have ever been shown. The engine's text hold polls once a frame,
+        // and a box can open AND close between two frames; this count is how it knows
+        // one went by anyway (see GameEngine.update).
+        this.shown = 0;
     }
-    
+
     start(dialogLines, onComplete) {
+        this.shown++;
         this.currentDialog = dialogLines;
         this.lineIndex = 0;
         this.onComplete = onComplete;

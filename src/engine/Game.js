@@ -20,6 +20,12 @@ import { EncounterMethods } from './encounters.js';
 import { BootMethods } from './boot.js';
 import { NpcMethods } from './npcs.js';
 
+// Keys that are never a "continue" on the death screen: on their own they are a hand
+// resting on the keyboard, not an answer to PRESS ANY KEY (see _continueKeyOk).
+const CONTINUE_IGNORED_KEYS = new Set([
+    'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'CapsLock', 'NumLock', 'ScrollLock', 'Fn',
+]);
+
 export class GameEngine {
     constructor(canvas) {
         this.canvas = canvas;
@@ -37,8 +43,20 @@ export class GameEngine {
         // modal (stopImmediatePropagation blocks the rest) and 'O' reaches it in ANY state,
         // INCLUDING the SHOP overlay (whose own listener otherwise swallows every key).
         // optionsOpen/index/settings are initialised further down, before any key can fire.
+        //
+        // A HELD KEY IS ONE PRESS, everywhere a key TOGGLES or CONFIRMS something. The
+        // browser auto-repeats keydown while a key is down (e.repeat), and nothing here
+        // used to look: a held O strobed this overlay, a held ESC strobed the pause menu,
+        // a held Space walked a dialog — and a held DEL on the file menu armed AND
+        // confirmed the erase by itself. Each toggle/confirm listener below ignores
+        // repeats; only the things that SHOULD repeat (this overlay's volume and row
+        // keys, steering/gear taps) still do.
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'o' || e.key === 'O') { this.toggleOptions(); e.stopImmediatePropagation(); return; }
+            if (e.key === 'o' || e.key === 'O') {
+                if (!e.repeat) this.toggleOptions();
+                e.stopImmediatePropagation();
+                return;
+            }
             if (!this.optionsOpen) return;
             this.optionsHandleKey(e.key);
             e.stopImmediatePropagation();
@@ -55,7 +73,8 @@ export class GameEngine {
         // boots are at the Encore = 1, Beat 8 = 2, Beat 16 = 3). Audition-only: it never
         // writes unlocked.musicLayer — that flag now gates real content (HUSH's dormancy,
         // save files), so the preview must not fake progression. Cleared whenever the
-        // game re-syncs audio to the true layer (load / new game / the real boots).
+        // game re-syncs audio to the true layer (death / load / new game / the real
+        // boots); the per-keypress sync in the input callback honours it until then.
         this._auditionLayer = null;
         window.addEventListener('keydown', (e) => {
             if ((e.key === 'm' || e.key === 'M') && (this.state.gameState === 'PLAYING' || this.state.gameState === 'ENCORE')) {
@@ -104,7 +123,8 @@ export class GameEngine {
         this.glitches = room.glitches;
         this.npcs = room.npcs;
         this.obstacles = room.obstacles || [];
-        
+        this._markVisited(); // the Hub is the first sector on the route map
+
         // DEV CHEAT (+10 Data) — playtest tool, SHIPS-REMOVED. The on-screen [DEV] button
         // is gone (it was the last non-diegetic control on the ribbon); the 'P' hotkey
         // stays so the owner can fast-forward a run. Registered OUTSIDE any element guard
@@ -135,7 +155,7 @@ export class GameEngine {
         });
         
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && this.state.unlocked.pauseMenu) {
+            if (e.key === 'Escape' && !e.repeat && this.state.unlocked.pauseMenu) {
                 if (this.state.gameState === 'PLAYING') {
                     this.state.gameState = 'PAUSED';
                 } else if (this.state.gameState === 'PAUSED') {
@@ -172,8 +192,14 @@ export class GameEngine {
         // ('w'/'s'/'d', an off-word 'a') passes through untouched; a partial code can
         // never be wrecked mid-drive. Named keys are ignored entirely.
         window.addEventListener('keydown', (e) => {
-            if (this.state.gameState === 'DEAD') { this.recordContinueKey(e.key); return; }
-            if (this._argListenMs > 0 && this.state.gameState === 'PLAYING'
+            if (this.state.gameState === 'DEAD') {
+                // Only a real continue is a letter of the code — the SAME predicate the
+                // wake-press uses (InputHandler, registered after this), so a key is
+                // either recorded AND revives, or does neither.
+                if (this._continueKeyOk(e)) this.recordContinueKey(e.key);
+                return;
+            }
+            if (this._argListenMs > 0 && this.state.gameState === 'PLAYING' && !e.repeat
                 && e.key.length === 1 && /[a-z]/i.test(e.key)) {
                 const ch = e.key.toUpperCase();
                 const WORD = 'CACHE';
@@ -192,6 +218,7 @@ export class GameEngine {
         // (also a PAUSED state) — loading out of that left isSuspended stuck true.
         window.addEventListener('keydown', (e) => {
             if (this.state.gameState !== 'PAUSED' || this.state.isSuspended) return;
+            if (e.repeat) return; // one press, one save / load / pin (see the Options listener)
             if (this.state.unlocked.saveFunction && (e.key === 's' || e.key === 'S')) this.saveGame();
             else if (this.state.unlocked.saveFunction && (e.key === 'l' || e.key === 'L')) this.loadGame();
             // Map Pins: [M] marks/cycles the current room's annotation (paused, looking at
@@ -209,11 +236,16 @@ export class GameEngine {
             // THE BARE COLD OPEN (no file menu yet): Hydratia haunts this screen too —
             // she must be catchable before the Start Screen ever exists (owner).
             if (this.state.gameState === 'START' && !this.startMenuActive()) {
+                // (A held key is not a press — and here it is usually F5 still down from
+                // the quick reload that is the whole way to catch her. It must not spook
+                // her; InputHandler's wake-press ignores the same repeats.)
+                if (e.repeat) return;
                 if (this.startCameoActive) {
                     // her catch dialog is up over the bare void: SPACE advances it,
                     // everything else is swallowed (a stray key must not start the run
-                    // mid-conversation).
-                    if (e.key === ' ' || e.key === 'Enter') this.dialogManager.advance();
+                    // mid-conversation). A NEW press only — a held key's auto-repeat
+                    // would walk a once-ever scene in a blink (see InputHandler).
+                    if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) this.dialogManager.advance();
                     e.stopImmediatePropagation();
                     return;
                 }
@@ -229,12 +261,17 @@ export class GameEngine {
                 return; // input.init's wake-press handles the bare cold open
             }
             if (!this.startMenuActive()) return;
+            // A held key is ONE press on the file menu. DEL is "twice to confirm" — and
+            // auto-repeat IS twice: holding it for half a second armed the erase and then
+            // confirmed it, deleting the file on a single keypress. (Swallowed, not
+            // passed on: nothing below this listener may act on a menu key either.)
+            if (e.repeat) { e.stopImmediatePropagation(); return; }
             this.audio.init(); // idempotent — so the FIRST menu key isn't silent
             this.maybeStartVoidAmbient(); // Cadenza's title piece loops once the Encore's done
             if (this.startCameoActive) {
                 // Cache's title cameo is up (in the dialog window, over the menu): SPACE/
                 // Enter advances it, everything else is swallowed so nav can't leak through.
-                if (e.key === ' ' || e.key === 'Enter') this.dialogManager.advance();
+                if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) this.dialogManager.advance();
                 e.stopImmediatePropagation();
                 return;
             }
@@ -287,11 +324,13 @@ export class GameEngine {
         this._worldStep = 0;       // ambient world steps taken (drives drift cadence + shove cooldowns)
         this._textHold = false;    // post-text: the worm holds until the next steering input
         this._wasTextFrozen = false; // edge detector for the hold (see update())
+        this._dialogShownSeen = 0; // ...and its sub-frame half: DialogManager.shown at the last poll
         this.gearInstall = null;   // 2-Bit fitting the gearbox ({phase,t,x,y,pips}) — see startGearInstall
         this._finale = null;       // Port 0's advancing walls ({rows:[{r,holes}], t})
         this.heur = null;          // Heur's in-room Breakout state — non-null only during the fight
         this._diedSinceCheckpoint = false; // first post-death Cache bump plays her reopen line
         this._argListenMs = 0;     // ms left on the bounce "listening" window (the ARG's little death)
+        this._deathGraceMs = 0;    // ms left before the death screen accepts a "continue" (see _continueKeyOk)
         this.carriedRefugee = null; // origin room key of the refugee riding your tail (null = none)
         this._deathReceipt = null;  // Hydratia's DEAD-overlay receipt (computed per death)
         this._hydratia = null;      // her boot-screen glimpse state ({stage, catchable})
@@ -347,13 +386,21 @@ export class GameEngine {
         this._silentBumps = new Set(['hush', 'datacache', 'gate3', 'gatefinal', 'mapitem', 'lostverse']);
         
         // Initialize Input
-        this.input.init(this.gridSize, (consumed) => {
+        this.input.init(this.gridSize, (consumed, e) => {
             this.audio.init();
-            this.audio.setMusicLayer(this.state.unlocked.musicLayer || 0); // sync the soundtrack to the current layer (0 halts it)
+            // Sync the soundtrack to the current layer (0 halts it). The dev audition
+            // (M) is honoured while it is active — this runs on EVERY keypress, so
+            // syncing straight to the true layer cancelled the preview on the very next
+            // steering key and the audition could never be heard for more than a beat.
+            this.audio.setMusicLayer(this._auditionLayer ?? (this.state.unlocked.musicLayer || 0));
+            const fresh = !(e && e.repeat); // a held key's auto-repeat is not a new press
+            // On the death screen, a key that isn't a real "continue" (held, a bare
+            // modifier, or inside the grace — see _continueKeyOk) does NOTHING at all.
+            if (this.state.gameState === 'DEAD' && !this._continueKeyOk(e)) return;
             // A key fast-forwards a TYPING log — unless this very press just released the
             // latch (consumed): releasing pumps the queue, and the same Space must not
             // also insta-complete the NEXT log it just started (a one-press skip-through).
-            if (this.narrative && !consumed) this.narrative.requestSkip();
+            if (this.narrative && !consumed && fresh) this.narrative.requestSkip();
             if (this.state.gameState === 'DEAD') {
                 // 'PRESS ANY KEY TO CONTINUE' means ANY key: the wake-press also clears a
                 // pending release latch (the death gloat), or the respawn would land in an
@@ -361,7 +408,7 @@ export class GameEngine {
                 // there's nothing latched.
                 if (this.narrative && this.narrative.awaitingRelease) this.narrative.release();
                 this.state.gameState = 'PLAYING'; // respawn wake-press
-            } else if (this.state.gameState === 'START' && !this.startMenuActive()) {
+            } else if (this.state.gameState === 'START' && !this.startMenuActive() && fresh) {
                 // Bare-void cold open (no save files yet): any key starts the first run.
                 // When the file-select menu IS up, its own listener handles selection.
                 this.audio.stopVoidAmbient(); // don't let the title piece leak into the run
@@ -633,6 +680,11 @@ export class GameEngine {
         b.reverse();
         this.input.direction = { x: dx, y: dy };
         this.input.nextDirection = { x: dx, y: dy };
+        // A Pivot IS a steering input — the one verb that says "go back that way" — and
+        // the cell it drives into was validated above, so it releases the text hold.
+        // (It sets direction and nextDirection together, which is not a "fresh turn" to
+        // the move-tick, so without this a pivot out of a hold would just sit there.)
+        this._textHold = false;
         if (this.gear < 0) { this.gear = 0; this.speed = this.baseSpeed; } // don't keep braking backwards
         this.audio.playDoot();
     }
@@ -766,6 +818,7 @@ export class GameEngine {
         this.worldManager.saveRoom(this.apple, this.glitches, npcsWithoutBite, this.obstacles);
 
         this.worldManager.shiftRoom(dx, dy);
+        this._markVisited();
 
         // Scripted set-piece rooms regenerate FRESH each entry until their beat is done —
         // a clean retry every time (obstacle layouts, enforcer positions, the finale's
@@ -912,6 +965,16 @@ export class GameEngine {
                 this.npcs = this.npcs.filter(n => n.id !== 'denny');
             }
         }
+    }
+
+    // Record the sector you are standing in as VISITED — durable, in `unlocked`, because
+    // it is what the route map draws (see StateManager.visitedRooms). Called wherever the
+    // current room is set: boot, every crossing, respawn, load, new game.
+    _markVisited() {
+        const u = this.state.unlocked;
+        const key = `${this.worldManager.currentRoomX},${this.worldManager.currentRoomY}`;
+        if (!Array.isArray(u.visitedRooms)) u.visitedRooms = [];
+        if (!u.visitedRooms.includes(key)) u.visitedRooms.push(key);
     }
 
     // Is the current room on the finite interior's edge (any wall is the Kernel's
@@ -1453,11 +1516,21 @@ export class GameEngine {
                 }
                 const damage = this.state.upgrades.reinforcedSegments ? 1 : 3;
                 const shed = []; // cells the corruption tears off (for Salvage Claws)
+                let foldShed = 0; // ...and mass it takes out of a not-yet-unfolded body
                 for (let d = 0; d < damage; d++) {
                     const tail = this.snake.body[this.snake.body.length - 1];
+                    const logical = this.snake.body.length + this.pendingUnfold;
                     if (this.snake.shrink(this.riderCount)) {
                         shed.push({ ...tail }); // a real pop — never a passenger's seat
-                    } else if (this.snake.body.length <= 1) {
+                    } else if (this.pendingUnfold > 0 && logical > 1 + this.riderCount) {
+                        // FOLDED MASS IS STILL MASS. Mid-unfold the physical body is a
+                        // block or two, so this used to read a worm with twenty segments
+                        // folded under it as "drained to nothing" and kill it outright —
+                        // a bite became a full death for anything that had just been
+                        // crumpled or thrown. The bite comes out of the fold instead.
+                        this.pendingUnfold--;
+                        foldShed++;
+                    } else if (logical <= 1) {
                         // Drained to nothing: consume the killer FIRST so die()'s saveRoom
                         // doesn't bake it into the cell to camp respawns.
                         this.glitches.splice(i, 1);
@@ -1467,9 +1540,9 @@ export class GameEngine {
                         break; // the floor is passengers, not Data — the bite stops there
                     }
                 }
-                // Data docks by what ACTUALLY popped (score and length can't desync at
+                // Data docks by what ACTUALLY came off (score and length can't desync at
                 // the rider floor — a bite that only found passenger seats costs nothing).
-                this.state.score = Math.max(0, this.state.score - shed.length);
+                this.state.score = Math.max(0, this.state.score - shed.length - foldShed);
                 this.refreshScore();  // HUD must reflect the drain now, not at the next apple
                 this.changeGear(0);   // re-clamp gear to the lowered score's cap (no ghost max speed)
                 this.audio.playCorruptHit(); // corruption bites in — not a death
@@ -1485,6 +1558,8 @@ export class GameEngine {
         this.updateBursts(dt); // shed-segment particles animate in every state
         this.updateCacheFade(dt); // Cache materialises / dissolves independent of sim state
         this.updateTitleCameo(dt); // Cache's scripted title-screen walk-on / fade sequence
+        // The death screen's input grace runs on the frame clock, in every state.
+        if (this._deathGraceMs > 0) this._deathGraceMs = Math.max(0, this._deathGraceMs - dt);
 
         // THE TEXT HOLD (owner: "a systemic way to keep players from hitting walls and
         // dying after exiting a text box"). Decision 5 says text stops the game — but it
@@ -1504,7 +1579,15 @@ export class GameEngine {
             || !!this.moduleLoad
             || !!this.gearInstall
             || !!(this.narrative && (this.narrative.isPrinting || this.narrative.awaitingRelease));
-        if (this._wasTextFrozen && !textFrozen && this.state.gameState === 'PLAYING') {
+        // ...and a dialog box that opened AND closed since the last frame. This is a
+        // poll, and a one-line dialog met by a Space that was already on its way is gone
+        // before the next poll ever runs — the worm then carried on at full momentum,
+        // unheld, past the one kind of text it had no chance to see. DialogManager
+        // counts every box it shows, so that one is caught too.
+        const shown = this.dialogManager.shown;
+        const dialogWentBy = shown !== this._dialogShownSeen;
+        this._dialogShownSeen = shown;
+        if ((this._wasTextFrozen || dialogWentBy) && !textFrozen && this.state.gameState === 'PLAYING') {
             // NOTE: a turn already queued in input.nextDirection is deliberately NOT
             // cleared — it releases the hold on the first tick. That preserves both the
             // respawn contract (the wake-press direction buffers while the death log
@@ -1583,13 +1666,24 @@ export class GameEngine {
         this.updateGate3();         // the Override — one permission rewrite at a time
         this.updateGateFinal();     // Port 0 — the rigidity funnel
 
-        // A committed fresh turn releases the text hold (the facing-axis taps release it
+        // A committed FRESH turn releases the text hold (the facing-axis taps release it
         // via the gear callback). While held, the WORLD keeps its clocks — bosses turn,
         // drift drifts, the ping flies — but the worm stands, exactly like the pre-first-
         // input state at spawn. Facing is preserved, so reversal stays illegal and a
         // disoriented post-text press cannot 180 into your own neck.
-        const steered = this.input.updateDirection();
-        if (this._textHold && steered) this._textHold = false;
+        //
+        // "FRESH" IS THE LOAD-BEARING WORD. InputHandler.nextDirection is not a one-shot
+        // buffer — it keeps mirroring the last heading you commanded, so updateDirection()
+        // reports a turn on EVERY tick once you have ever steered. Releasing on that
+        // return value let go of the hold on the first tick after every text box: it
+        // engaged and released inside one move-tick, so in real play it never held at
+        // all (its tests zeroed nextDirection by hand, which no player can do). A turn is
+        // fresh only when it differs from the heading the worm is already on — which
+        // still honours a steer buffered during a printing log, and the respawn wake-press.
+        const d0 = this.input.direction, n0 = this.input.nextDirection;
+        const freshTurn = (n0.x !== 0 || n0.y !== 0) && (n0.x !== d0.x || n0.y !== d0.y);
+        this.input.updateDirection();
+        if (this._textHold && freshTurn) this._textHold = false;
 
         if (!this._textHold && (this.input.direction.x !== 0 || this.input.direction.y !== 0)) {
 
@@ -1644,10 +1738,12 @@ export class GameEngine {
                 return false;
             }
 
+            // (Every hit in this block lands AFTER the head has moved onto the lethal
+            // cell, so each tells die() `steppedOn` — a Crumple bounce must back out.)
             if (this.obstacles) {
                 for (const obs of this.obstacles) {
                     if (this.snake.head.x === obs.x && this.snake.head.y === obs.y) {
-                        this.die('obstacle');
+                        this.die('obstacle', { steppedOn: true });
                         return true;
                     }
                 }
@@ -1658,7 +1754,7 @@ export class GameEngine {
             if (this.stamps.length) {
                 for (const s of this.stamps) {
                     if (this.snake.head.x === s.x && this.snake.head.y === s.y) {
-                        this.die('stamp');
+                        this.die('stamp', { steppedOn: true });
                         return true;
                     }
                 }
@@ -1714,7 +1810,7 @@ export class GameEngine {
     // direction, safe because you're momentarily length 1, which fixes the old
     // reverse-into-your-own-tail bug). As you drive away the folded data un-folds one
     // block per move (see pendingUnfold / shrinkOrUnfold).
-    bounce() {
+    bounce(steppedOn = false) {
         // Recoil OFF a hazard the head has already moved onto (obstacle/self are checked
         // AFTER the move; a border hit BEFORE, so the head is already on a safe cell).
         // Otherwise it parks on the obstacle and clips through it next tick.
@@ -1724,8 +1820,17 @@ export class GameEngine {
         // shifting here removed a fully PAID segment, leaving score one higher than the
         // body forever: +1 phantom Data per self-bounce. Obstacle/stamp hits fire BEFORE
         // collectData, so their shift removes the transient unpaid head and balances.)
+        //
+        // `steppedOn` is the same recoil for hazards that are not in those two lists —
+        // Gate's ring, Port 0's walls, Heur's database. They are also post-move,
+        // pre-collectData hits, but nothing here could see them, so the head was left
+        // INSIDE the block and the unpaid head segment was kept: one segment of mass
+        // with no Data behind it per bounce, the mirror image of the mint above. The
+        // caller says so explicitly rather than this testing "is the head on a block?":
+        // those hazards MOVE, and can pass over a head that never stepped anywhere.
         const h = this.snake.head;
-        const onHazard = (this.obstacles && this.obstacles.some(o => o.x === h.x && o.y === h.y))
+        const onHazard = steppedOn
+            || (this.obstacles && this.obstacles.some(o => o.x === h.x && o.y === h.y))
             || (this.stamps && this.stamps.some(s => s.x === h.x && s.y === h.y));
         if (onHazard && this.snake.body.length > 1) this.snake.body.shift();
 
@@ -1849,6 +1954,25 @@ export class GameEngine {
         const ch = key.length === 1 ? key.toUpperCase() : '·';
         this.deathCode = (this.deathCode + ch).slice(-5);
         if (this.deathCode === 'CACHE') this.summonCache();
+    }
+
+    // WHAT COUNTS AS "PRESS ANY KEY TO CONTINUE". The death screen is where Hydratia's
+    // receipt and coaching live, and where the CACHE code is entered one key per death —
+    // and it used to be dismissed by whatever your hands were already doing:
+    //   * a HELD key. Auto-repeat keeps firing keydown, so a direction held into the
+    //     wall you died on woke the screen ~30ms later and logged a '·' in the code;
+    //   * the panic taps that were trying to steer you OUT of the death, landing a few
+    //     frames after it;
+    //   * a bare modifier — Shift on the way to a capital C spent the death's one slot.
+    // So a continue is a NEW press of a non-modifier key, after a short beat. The beat
+    // is the length of the termination drone, and the prompt only draws once it is over
+    // (Renderer), so the screen never asks for a key it would ignore.
+    get DEATH_GRACE_MS() { return 500; }
+    _continueKeyOk(e) {
+        if (!e) return true; // a direct call with no event is a deliberate continue
+        if (e.repeat) return false;
+        if (CONTINUE_IGNORED_KEYS.has(e.key)) return false;
+        return !(this._deathGraceMs > 0);
     }
 
 
@@ -2260,6 +2384,7 @@ export class GameEngine {
         this._coilNear = null;      // the coil's held breath
         this._wardUsedThisRoom = false; // Scale Mods' per-room absorb
         this._argListenMs = 0;      // the bounce ARG window
+        this._deathGraceMs = 0;     // the death screen's input grace (die() re-arms it after this)
         this._shakeMs = 0;          // no impact rattle survives its impact
         this._auditionLayer = null; // the M-key music preview re-syncs on any reset
         this._textHold = false;     // the post-text hold (input.reset covers the rest)
@@ -2268,7 +2393,9 @@ export class GameEngine {
         this.audio.setDuck(1);
     }
 
-    die(cause = 'unknown') {
+    // `opts.steppedOn`: the head has ALREADY MOVED onto the thing that killed it (a
+    // post-move collision), so a survivable hit must back it out — see bounce().
+    die(cause = 'unknown', opts = {}) {
         // Callers that mean "a wall-grade hit" historically pass 'border'; the death
         // tally, the Architect's gloat and Hydratia's coaching all speak 'wall'.
         // Normalize at the ONE entry point so no caller can fall through to the
@@ -2277,8 +2404,14 @@ export class GameEngine {
         // NEW DEATH MODEL. With the Crumple Buffer upgrade you survive a hit (shed + fold
         // + bounce) instead of dying — but you need mass to shed. No buffer, or nothing
         // left to shed -> back to the beginning (full reset to the Hub).
-        if (this.state.upgrades.crumpleLevel > 0 && this.snake.body.length > 1) {
-            this.bounce();
+        //
+        // "Mass" is the LOGICAL body: what is on the board plus what is still folded
+        // from the last bounce. This used to ask the physical body alone, which is one
+        // block for the first tick after every bounce — so a second hit in that tick
+        // (a panic turn in a corner) was a full death that threw away a fold bounce()
+        // itself knows how to shed from.
+        if (this.state.upgrades.crumpleLevel > 0 && this.snake.body.length + this.pendingUnfold > 1) {
+            this.bounce(!!opts.steppedOn);
             return;
         }
 
@@ -2306,6 +2439,7 @@ export class GameEngine {
         this.speed = this.baseSpeed; // deaths would otherwise respawn you mid-gear)
         this._wallBonking = false;
         this.resetBattleTransients();
+        this._deathGraceMs = this.DEATH_GRACE_MS; // the screen takes a beat before it takes a key
         // A carried refugee is LOST with the run — but never gone: their origin room was
         // never marked delivered, so they respawn back home, shaken, carryable again
         // (the wholesale room wipe below regenerates their home WITH them in it).
@@ -2345,6 +2479,7 @@ export class GameEngine {
 
         this.worldManager.currentRoomX = toCheckpoint ? 5 : 0;
         this.worldManager.currentRoomY = toCheckpoint ? -4 : 0;
+        this._markVisited();
 
         const room = this.worldManager.getOrCreateRoom(this.state.unlocked);
         this.apple = room.apple;
@@ -2545,6 +2680,7 @@ export class GameEngine {
         this.state.argCuePrimed = (this.state.biteTopicsHeard || 0) >= 1 || this.state.unlocked.cacheFound;
         this.state.carriedRefugee = this.carriedRefugee; // passenger readout (HUD)
         this.state.deathReceipt = this.state.gameState === 'DEAD' ? this._deathReceipt : null;
+        this.state.deathGraceMs = this._deathGraceMs; // the prompt waits until a key would be honoured
         // The Pause-Menu inventory (Zelda-style: what you own, by name).
         this.state.inventory = this.state.gameState === 'PAUSED' ? this._buildInventory() : null;
         this.state.reduceMotion = this.settings.reduceMotion; // Renderer dampens pulses/blinks
@@ -2560,6 +2696,8 @@ export class GameEngine {
         // ring and Port 0's advancing walls. Both draw in his firewall blue.
         this.state.gateBlocks = this._gate3Blocks;
         this.state.finaleWalls = this._finale ? this._finaleWallCells() : null;
+        // ...and the walls he is still extruding: an outline, not yet a hazard.
+        this.state.finaleForming = this._finale ? this._finaleWallCells(true) : null;
         this.state.mapPins = this.mapPins;         // Map-Pins annotations for the minimap
         this.state.roomX = this.worldManager.currentRoomX; // sector readout + pin-on-current-room
         this.state.roomY = this.worldManager.currentRoomY;

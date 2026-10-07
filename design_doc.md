@@ -691,6 +691,111 @@ forbids smaller type so the box grew to four lines). The three that live here:
   gate), and **buying a tier writes the first copy on the spot** (`onHydratiaTier` →
   `autoCommit`). The boot menu's `[R]` Warm Restore already handled auto-only slots.
 
+### The review pass (IMPLEMENTED, 2026-10-07) — what a cold read found
+Not a playtest round: a full read of the codebase against this document, every finding
+reproduced before it was touched. Each one below had a green suite on top of it, and the
+reason is the same every time — **the test set a field by hand that a player can only
+reach through a path the test skipped.** The new tests go through the real key event,
+the real move-tick, or the real 50×28 board.
+
+**The Text Hold never held.** It released on `InputHandler.updateDirection()` returning
+true — which it does on *every* tick once you have steered, because `nextDirection` is
+not a one-shot buffer; it keeps mirroring your last heading. So the hold engaged and let
+go inside one move-tick, and in real play the worm resumed at full momentum after every
+text box, exactly as before the feature existed (its tests zeroed `nextDirection` by
+hand). It now releases on a **fresh** turn — one that differs from the heading you are
+already on — which still honours a steer buffered during a printing log and the respawn
+wake-press. A successful **Pivot** releases it too: SHIFT is a steering input. And the
+detector is a once-a-frame poll, so a one-line dialog dismissed before the next frame was
+invisible to it; `DialogManager.shown` counts every box, so that one holds as well.
+*This is the change you will feel first: after any dialog, shop, pause, options screen or
+Architect log, the worm now actually waits for you.* Two consequences worth a playtest:
+bosses that step on the move-tick keep stepping while you hold (HUSH closes at tick rate;
+Gate's ring turns), and you resume in whatever gear you held.
+
+**The throw could kill (Denny's Fall-Through).** The catch re-pointed your heading at the
+door you entered by — which is *behind* you whenever you are making progress. Caught
+driving for the exit, that was a 180 into your own neck and `die('self')` on the next
+tick. Three rules now make "never a death" true by construction:
+1. **He crumples you before he throws you** — the body folds under the head (the bounce's
+   fold with nothing shed; no Data changes hands) and re-extrudes as you go.
+2. **He will not throw you *into* something** — if the cell the throw would land you in is
+   wall, furniture, a stamp or corruption, you keep your heading and lose only momentum.
+3. **A worm that is holding is not turned or moved.** The head has no face, so a heading
+   changed while you stood still is a state you cannot see.
+
+**Port 0: nothing is lethal on the tick it appears.**
+- *A new wall is an outline first.* Walls are born on Gate's own row and were solid at
+  once — and every third one is born on a march tick, so it first appeared a row further
+  south with no warning frame. For its first `FINALE_WALL_TICKS` a wall is now a hollow,
+  dashed outline that blocks nothing (`_finaleWallCells(true)`, drawn by the Renderer —
+  shape, not colour). The march period is that same constant, so a wall has always left
+  his row by the time it sets.
+- *Reaching Gate is never a wall hit.* His cell was part of the wall on his row, and the
+  move-tick resolves walls before bumps — so the **win** was a wall death on about one
+  tick in eleven. His cell is now never wall, whatever the tuning.
+- *Denny only hardens floor that is behind you.* "The room fills from behind" was the
+  design; the code stamped every cell wherever you were, and his second row runs wall to
+  wall — a worm still in the entry strip was sealed off from Gate after 288 ticks (8.6s at
+  gear-3 cadence) with the door already re-sealed behind it. A soft-lock, and the hidden
+  timer the slow sweep was meant not to be. He now stamps only cells strictly south of
+  your head. The last stamp is therefore always laid while you stand in untouched floor
+  that runs clear to Gate, and none is laid again until you are back in it — so the way
+  you came is still open. The rising floor only ever closes the way *back*.
+- *No stamp lands on a cell your head can enter this tick* (`_headCanEnter`, both Denny
+  fights). Stamps are laid before you move, so one beside your head could be driven into
+  before it had ever been drawn.
+
+**Folded mass is still mass.** Three places asked the *physical* body a question about the
+*logical* one — and the physical body is one block for the first tick after every bounce:
+- `die()` decided whether you had anything to shed from it, so a second hit in that tick
+  (a panic turn in a corner) was a full death that discarded a fold `bounce()` itself
+  knows how to shed from.
+- `hitGlitch` read a worm with twenty segments folded under it as "drained to nothing"
+  and killed it outright; the bite now comes out of the fold.
+- `bounce()` only recoiled off obstacles and stamps. Off Gate's ring, a Port 0 wall or a
+  Heur brick it left the head *inside* the block and kept the unpaid head segment: one
+  segment of mass with no Data behind it per bounce, the mirror of the phantom-Data mint
+  it had already fixed. Post-move hits now pass `steppedOn` to `die()`.
+
+**The death screen takes a beat, and a held key is one press.** Nothing checked
+`e.repeat`, so a direction held into the wall you died on woke the death screen ~30ms
+later (and logged a `·` in the CACHE code), a held Space walked a whole dialog, a held ESC
+strobed the pause menu — and a **held DEL on the file menu armed and confirmed the erase
+by itself.** Now: every key that *toggles or confirms* ignores auto-repeat (things that
+should repeat — volume, steering, gear taps — still do); the death screen also ignores
+bare modifiers and anything in its first `DEATH_GRACE_MS` (500ms, the length of the
+termination drone), and the PRESS ANY KEY prompt only draws once a key would be honoured.
+
+**Durable things derive from `unlocked` (the round-4 rule, three more cases).**
+- *The route map.* It drew "visited" from the room cache, which death and load both wipe —
+  so every death blanked the panel and hid your Map Pins until you had walked back to each
+  one. `unlocked.visitedRooms` is the record now; a file written before it existed is
+  seeded from the walls it opened.
+- *Denny's memory.* `npc.met` lived on the cached sprite, so he re-introduced himself from
+  the top after every death (Gate's round-4 bug again). First-meet is `dennyMet`. The map
+  drop is decoupled from the greeting on purpose: the unclaimed-map rescue used to work
+  only *because* he forgot you.
+- *Scripted doors.* `openScriptedDoor` re-centred every wall it touched and was never
+  saved, so beating Heur moved the Bay's north door six cells sideways and a reload moved
+  it back. A wall that already has a door now keeps it; a door conjured on a hash-solid
+  wall is world state (saved, loaded, wiped by New Game) — which is what the mobile-Bay
+  rematch will need.
+
+**Small ones.** The Encore's soft wall is the wall ring, not the canvas edge (ESC could
+hand you back to PLAYING inside the wall band). The dialog's "Press SPACE" prompt is 16px
+and stops blinking under Reduce Motion (the setting is mirrored onto the page as
+`.reduce-motion`; the canvas had honoured it and the DOM had not). The Redline chip wears
+the gauge glyph and Crumple II a strut, instead of both falling through to the map pin.
+The M audition survives the next keypress.
+
+**Left alone, on purpose (yours to call):** Quantcy's vault compounds on every crossing,
+including pacing one doorway (24 trips doubles it); the mine drip, Gate's ring and Port
+0's walls still ride the move-tick, so they run 3.3× faster at gear 3 than gear 0; a load
+spawns you at the Hub even with the checkpoint committed; the pause menu paints over the
+map it annotates; 2-Bit's `leaveComplaints` tug-back and `QUANTCY.idle` can no longer
+play.
+
 ### PENDING — Localhost upgrades with Data spent
 Still open (owner-flagged): sinking Data in Localhost should visibly **rebuild the village** (more citizens/structures/services), a Phase-4 idle hook and a diegetic reason the Safe Zone matters.
 
@@ -701,5 +806,5 @@ Still open (owner-flagged): sinking Data in Localhost should visibly **rebuild t
 4. ✅ **Cache = localStorage save/load** (+ the 3-file boot select).
 5. ✅ Content: Cadenza's Sound Test minigame; ✅ the finite Wilds + coil; ✅ Motion Carried; ✅ HUSH + the Booth; ✅ Nibble's stall (Glitch Shunt v1); ✅ Heur's Purge; ✅ the Ascent + Port 0 finale (Act I is playable end-to-end).
 6. ✅ The Midpoint Pass (`ascentArmed`, the unblocked first meetings, the terminal release latch); ✅ the compounding economy (Quantcy + the Data Mines + the refugee relocation); ✅ Hydratia (the catch, the tiered Shadow Copy, the death receipt); ✅ Scanner value (two upgrade pockets, the ROM-Vault prize, the "beyond" read); ✅ the presentation pass (ribbon HUD, gear-linked glow, the Pause inventory, the sprite grammar).
-7. ✅ **Gate's two fights rebuilt** (the rotating aperture, the flee, the Port 0 squeeze) + **Motion Carried retimed to his impact**; ✅ **project health**: the codebase split into prototype mixins, all three I/O boundaries under test, a linter, and CI; ✅ **the world moves on its own clock** (ambient drift decoupled from player speed, with encroachment damage); ✅ **Heur's Decontamination rebuilt** (own ping clock, step patterns, aim-by-segment, 3 seals, the arming rule, lethal head + solid database); ✅ **the Text Hold**; ✅ **the fixed logical canvas + the cabinet** (ARCHITECTURE §6); ✅ **playtest round 3** (terminal growth, doorway-silent glide, the wall extrusion, install-on-pickup, Hydratia's peek-and-dash); ✅ **playtest round 4** (the 140px terminal, durable Gate/shop persistence, one-object intake buildings, the tempo-locked wub, the Shadow Copy that actually writes). ~485 tests.
+7. ✅ **Gate's two fights rebuilt** (the rotating aperture, the flee, the Port 0 squeeze) + **Motion Carried retimed to his impact**; ✅ **project health**: the codebase split into prototype mixins, all three I/O boundaries under test, a linter, and CI; ✅ **the world moves on its own clock** (ambient drift decoupled from player speed, with encroachment damage); ✅ **Heur's Decontamination rebuilt** (own ping clock, step patterns, aim-by-segment, 3 seals, the arming rule, lethal head + solid database); ✅ **the Text Hold**; ✅ **the fixed logical canvas + the cabinet** (ARCHITECTURE §6); ✅ **playtest round 3** (terminal growth, doorway-silent glide, the wall extrusion, install-on-pickup, Hydratia's peek-and-dash); ✅ **playtest round 4** (the 140px terminal, durable Gate/shop persistence, one-object intake buildings, the tempo-locked wub, the Shadow Copy that actually writes); ✅ **the review pass** (a Text Hold that actually holds, a throw that cannot kill, Port 0's telegraphed walls and one-way floor, fold-aware damage, the death-screen beat and held-key rule, a route map that remembers). ~520 tests.
 8. NEXT: **dialogue punch-up of every DRAFT block** (everything below `dialogue.js` ~L257 — the owner's pass; keep it *short and subtle*, the mystery unrolls over hours); the Trading-Sequence chain seeded in the ROM vault {1,-5}; Nibble's Corruption currency; Localhost-grows-with-Data; **Encryption Keys** (a carryable key that rides the tail and opens gated doors — the next Zelda verb); Act II (Beat 9+) against the 16-bit era.

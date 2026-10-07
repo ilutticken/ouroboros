@@ -40,6 +40,10 @@ export class WorldManager {
         this.scriptedDoors = new Set([
             this.boundaryKey(5, -4, 'up'),  // Cold Storage -> Port 0: the checkpoint seam
         ]);
+        // The authored set, kept apart from doors opened in play (openScriptedDoor): the
+        // latter are WORLD STATE — saved, loaded, and wiped by a new game (see
+        // dynamicScriptedDoors / setDynamicScriptedDoors).
+        this._baseScriptedDoors = new Set(this.scriptedDoors);
         // Boundaries that can NEVER be breached by ramming while listed — write-protected
         // (Cache's checkpoint door until she commits your save). A ram is a harmless bonk.
         this.romSealed = new Set([
@@ -143,14 +147,32 @@ export class WorldManager {
     }
 
     // Open a scripted doorway on demand (Heur's far door on a win): guarantee a real,
-    // centred, visible weak point on that wall (scriptedDoors) and breach it, so the
-    // player walks straight out — even on a wall the hash had left solid.
+    // visible weak point on that wall and breach it, so the player walks straight out —
+    // even on a wall the hash had left solid.
+    //
+    // A WALL THAT ALREADY HAS A DOOR KEEPS IT WHERE IT IS. This used to add every wall
+    // to scriptedDoors, which re-centres the span — so beating Heur moved the Bay's
+    // north door (a carved, hash-positioned door you had already driven through) six
+    // cells sideways, left solid wall where the old gap had been, and then moved it
+    // BACK on the next page load, because scriptedDoors was never saved. Only a wall
+    // the hash left solid needs a scripted span, and that one is now world state.
     openScriptedDoor(roomX, roomY, direction) {
         const key = this.boundaryKey(roomX, roomY, direction);
         if (!key) return;
         if (this.isCoilWall(roomX, roomY, direction)) return; // never punch the Kernel's coil
-        this.scriptedDoors.add(key);
+        if (!this.getWeakPoint(roomX, roomY, direction)) this.scriptedDoors.add(key);
         this.brokenWalls.add(key);
+    }
+
+    // Scripted doors opened in play, for the save file — and their restore. Without the
+    // round trip a door conjured on a hash-solid wall would be broken-but-doorless after
+    // a reload: listed in brokenWalls, no span to walk through, the route sealed behind
+    // you. (setDynamicScriptedDoors([]) is the new-game reset.)
+    dynamicScriptedDoors() {
+        return [...this.scriptedDoors].filter(k => !this._baseScriptedDoors.has(k));
+    }
+    setDynamicScriptedDoors(keys) {
+        this.scriptedDoors = new Set([...this._baseScriptedDoors, ...(keys || [])]);
     }
 
     // Can this boundary be opened by adding it to mainPath? (getWeakPoint checks the

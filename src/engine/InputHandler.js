@@ -20,16 +20,23 @@ export class InputHandler {
         // auto-triggered 2-Bit's consent the instant you closed his offer.) The consumed
         // flag ALSO reaches onFirstInput: the same press must not requestSkip() the NEXT
         // queued log the release just started typing (a one-Space skip-through).
+        //
+        // AN AUTO-REPEAT IS NOT A PRESS. While a key is held the browser keeps firing
+        // keydown (e.repeat === true), and every one of them used to count as a fresh
+        // Space: a held key walked a whole dialog at one line per repeat and popped the
+        // terminal's release latch the instant a log finished — "text stops the game"
+        // only held if you happened to let go. Advancing text takes a NEW press.
         let consumed = false;
-        if (e.key === ' ' || e.key === 'Enter') {
+        if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) {
             if (onDialogAdvance) consumed = !!onDialogAdvance();
             if (!consumed && onAction) onAction();
         }
 
         // Wake/skip FIRST, so a key pressed on the START or DEAD screen flips the state
         // to PLAYING before the steering check below — otherwise that same press
-        // couldn't also set the initial direction.
-        if (onFirstInput) onFirstInput(consumed);
+        // couldn't also set the initial direction. The event rides along so the engine
+        // can tell a real press from a held key's repeat (see GameEngine._continueKeyOk).
+        if (onFirstInput) onFirstInput(consumed, e);
 
         // Steering + gear only while the sim is actually live. This drops keys pressed
         // during a dialog / pause / terminal print / module-install freeze, which used

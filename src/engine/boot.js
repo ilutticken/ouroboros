@@ -180,9 +180,17 @@ export const BootMethods = {
         }
     },
 
-    // Apply the audio settings (mute wins over volume). Reduce-motion is read by the Renderer.
+    // Apply the audio settings (mute wins over volume). Reduce-motion is read by the
+    // Renderer for everything on the canvas — and mirrored onto the page for the one
+    // thing that animates in the DOM (the dialog prompt's blink; see style.css).
     applySettings() {
         this.audio.setVolume(this.settings.muted ? 0 : this.settings.volume);
+        this.applyMotionSetting();
+    },
+
+    applyMotionSetting() {
+        if (typeof document === 'undefined' || !document.documentElement) return;
+        document.documentElement.classList.toggle('reduce-motion', !!this.settings.reduceMotion);
     },
 
     // Toggle the Options overlay (freezes the sim while open; persists settings on close).
@@ -217,6 +225,7 @@ export const BootMethods = {
         } else {                                 // Reduce Motion
             if (!(left || right || toggle)) return;
             this.settings.reduceMotion = !this.settings.reduceMotion;
+            this.applyMotionSetting();
             this.audio.playBeep();
         }
         this.saveManager.saveSettings(this.settings);
@@ -351,8 +360,10 @@ export const BootMethods = {
         this.worldManager.scannerReveals = {};
         this.worldManager.scannerBeyond = {};
         this.worldManager.resetRomSeals(); // a fresh run's checkpoint door is write-protected again
+        this.worldManager.setDynamicScriptedDoors([]); // ...and no door the last run conjured
         this.worldManager.currentRoomX = 0;
         this.worldManager.currentRoomY = 0;
+        this._markVisited(); // (unlocked was just reset above: the Hub is sector one again)
         this._auditionLayer = null;
 
         const cx = Math.floor(this.canvas.width / 2 / this.gridSize) * this.gridSize;
@@ -406,7 +417,9 @@ export const BootMethods = {
     serialize() {
         return {
             v: 1,
-            unlocked: { ...this.state.unlocked },
+            // (visitedRooms is copied, not shared: it grows on every crossing, and a
+            // snapshot that aliased the live array would keep changing after the save.)
+            unlocked: { ...this.state.unlocked, visitedRooms: [...(this.state.unlocked.visitedRooms || [])] },
             upgrades: { ...this.state.upgrades },
             biteTopicsHeard: this.state.biteTopicsHeard,
             deathCode: this.deathCode,
@@ -414,6 +427,8 @@ export const BootMethods = {
             world: {
                 brokenWalls: [...this.worldManager.brokenWalls],
                 wallDamage: { ...this.worldManager.wallDamage },
+                // Doors conjured in play on walls the hash left solid (openScriptedDoor).
+                scriptedDoors: this.worldManager.dynamicScriptedDoors(),
             },
             meta: this.saveMeta(), // display summary for the file-select screen
         };
@@ -439,6 +454,24 @@ export const BootMethods = {
             this.worldManager.brokenWalls = new Set(d.world.brokenWalls || []);
             this.worldManager.wallDamage = d.world.wallDamage || {};
         }
+        // Scripted doors opened in play are world state too: restore the file's, and
+        // drop whatever the PREVIOUS run had opened (a load is not that run).
+        this.worldManager.setDynamicScriptedDoors(d.world && d.world.scriptedDoors);
+        // THE ROUTE MAP'S MEMORY. Never alias the save object's array (a caller may keep
+        // it), and MIGRATE a file written before the map remembered anything: it has no
+        // visitedRooms, but it does carry every wall you opened — and you stood on at
+        // least one side of each — so the breach graph seeds the map instead of handing
+        // an old save a blank one. (It may over-credit the far side of a wall Gate broke
+        // for you; you were about to walk through it.)
+        const savedVisits = d.unlocked && Array.isArray(d.unlocked.visitedRooms);
+        const visited = new Set(savedVisits ? d.unlocked.visitedRooms : []);
+        if (!savedVisits) {
+            for (const key of this.worldManager.brokenWalls) {
+                const m = /^(-?\d+,-?\d+)-(-?\d+,-?\d+)$/.exec(key);
+                if (m) { visited.add(m[1]); visited.add(m[2]); }
+            }
+        }
+        this.state.unlocked.visitedRooms = [...visited];
         // A load starts a fresh run in the Hub with the restored progress. Wipe cached
         // rooms so they regenerate from the restored flags, and clear the previous run's
         // Scanner reveals and Architect-guidance memory so their one-shots can replay.
@@ -448,6 +481,7 @@ export const BootMethods = {
         this._guided = new Set();
         this.worldManager.currentRoomX = 0;
         this.worldManager.currentRoomY = 0;
+        this._markVisited();
         this.snake.reset(
             Math.floor(this.canvas.width / 2 / this.gridSize) * this.gridSize,
             Math.floor(this.canvas.height / 2 / this.gridSize) * this.gridSize,

@@ -18,6 +18,7 @@
 //    coverage at all.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { InputHandler } from '../src/engine/InputHandler.js';
+import { NPC } from '../src/entities/NPC.js';
 import { mountDom, makeGame } from './helpers.js';
 
 // ---------------------------------------------------------------------------
@@ -199,6 +200,178 @@ describe('window keydown listeners — the load-bearing registration order', () 
         expect(game.state.score).toBe(before + 10);
         expect(game.deathCode).toBe('');
     });
+
+    // -----------------------------------------------------------------------
+    // REAL-KEY REGRESSIONS (the 2026-10 review pass). Every one of these went through a
+    // green suite because the tests around them set engine fields by hand; the bug only
+    // exists on the path an actual keypress takes.
+    // -----------------------------------------------------------------------
+
+    // A worm two cells long, clear of everything, in a walled room.
+    const driveable = (game) => {
+        const u = game.state.unlocked;
+        u.borders = true; u.tailRider = true;
+        game.apple = { x: 300, y: 300 }; game.glitches = []; game.npcs = []; game.obstacles = [];
+        game.snake.body = [{ x: 100, y: 200 }, { x: 80, y: 200 }];
+        game.state.score = 1;
+    };
+
+    it('THE TEXT HOLD holds a heading set by a REAL key (nextDirection is not a one-shot)', () => {
+        // The hold released on `updateDirection()` returning true — which it does on
+        // EVERY tick once you have steered, because nextDirection keeps mirroring your
+        // last heading. So it engaged and let go inside one move-tick: in real play the
+        // worm never held at all. (The hold's own tests zero nextDirection by hand.)
+        const { game } = instrumentedGame({ audio: 'all' });
+        driveable(game);
+        press('ArrowRight');
+        game.update(100); game.update(100);
+        const head = { ...game.snake.head };
+        expect(game.input.nextDirection).toEqual({ x: 20, y: 0 }); // it persists — that was the trap
+
+        game.state.gameState = 'DIALOG';  game.update(100);   // text opens
+        game.state.gameState = 'PLAYING';                     // text closes
+        for (let i = 0; i < 6; i++) game.update(100);
+        expect(game.snake.head).toMatchObject(head);          // the worm HELD
+
+        press('ArrowUp');                                     // a fresh turn releases it
+        game.update(100);
+        expect(game.snake.head).toMatchObject({ x: head.x, y: head.y - 20 });
+    });
+
+    it('a dialog that opens AND closes between two frames still engages the hold', () => {
+        // The hold is detected by a poll at the top of update(). A one-line dialog met by
+        // a Space that was already on its way is gone before the next poll runs — the
+        // one text you had no chance to read was also the one that did not stop you.
+        const { game } = instrumentedGame({ audio: 'all' });
+        driveable(game);
+        game.npcs = [new NPC(140, 200, 20, 'signpost', ['one line'])];
+        press('ArrowRight');
+        game.update(100);
+        game.update(100);                              // the bump
+        expect(game.state.gameState).toBe('DIALOG');
+
+        press(' ');                                    // dismissed with no frame in between
+        expect(game.state.gameState).toBe('PLAYING');
+        const head = { ...game.snake.head };
+        for (let i = 0; i < 6; i++) game.update(100);
+        expect(game.snake.head).toMatchObject(head);   // held anyway
+    });
+
+    it('a Pivot out of a hold releases it — SHIFT is a steering input', () => {
+        const { game } = instrumentedGame({ audio: 'all' });
+        driveable(game);
+        game.state.upgrades.pivot = true;
+        game.snake.body.push({ x: 60, y: 200 });
+        press('ArrowRight');
+        game.update(100);
+        game.state.gameState = 'PAUSED';  game.update(100);
+        game.state.gameState = 'PLAYING'; game.update(16);
+        expect(game._textHold).toBe(true);
+        const tail = { ...game.snake.body[game.snake.body.length - 1] };
+
+        press('Shift');
+
+        expect(game._textHold).toBe(false);
+        expect(game.snake.head).toMatchObject(tail);          // reversed: the old tail leads
+        game.update(100);
+        expect(game.snake.head.x).toBe(tail.x - 20);          // ...and it actually goes
+    });
+
+    it('the death screen ignores a panic tap, a HELD key, and a bare modifier', () => {
+        // It is where the receipt, the coaching, and the CACHE code live — and it used
+        // to be dismissed by whatever your hands were already doing.
+        const { game } = instrumentedGame({ audio: 'all' });
+        game.snake.body = [{ x: 200, y: 200 }];
+        game.die('wall');
+        expect(game.state.gameState).toBe('DEAD');
+
+        press('ArrowUp');                         // the tap that was trying to save you
+        expect(game.state.gameState).toBe('DEAD');
+        expect(game.deathCode).toBe('');          // and it did not spend the code's slot
+
+        game.update(game.DEATH_GRACE_MS + 1);     // the beat passes (it runs on the frame clock)
+        press('ArrowUp', { repeat: true });       // the key you were holding into the wall
+        press('Shift');                           // on the way to a capital C
+        expect(game.state.gameState).toBe('DEAD');
+        expect(game.deathCode).toBe('');
+
+        press('C');                               // a real continue
+        expect(game.deathCode).toBe('C');
+        expect(game.state.gameState).toBe('PLAYING');
+    });
+
+    it('a held key does not fast-forward a typing log, and a held Space does not release one', () => {
+        const { game } = instrumentedGame({ audio: 'all' });
+        game.state.gameState = 'PLAYING';
+        game.narrative.isPrinting = true;         // a log is mid-type
+        press('x', { repeat: true });
+        expect(game.narrative.skipRequested).toBe(false);
+        press('x');
+        expect(game.narrative.skipRequested).toBe(true);
+
+        game.narrative.awaitingRelease = true;    // ...and now it has finished, and latched
+        press(' ', { repeat: true });
+        expect(game.narrative.awaitingRelease).toBe(true);
+        press(' ');
+        expect(game.narrative.awaitingRelease).toBe(false);
+    });
+
+    it('a HELD Delete does not arm-and-confirm the erase by itself (auto-repeat is not "twice")', () => {
+        // DEL is "twice to confirm". The browser's own auto-repeat was the second press:
+        // holding the key for half a second deleted the file.
+        const { game } = instrumentedGame({ audio: 'all' });
+        game.saveManager.save(1, { unlocked: {} });
+        game.state.gameState = 'START';
+        game.startMenuIndex = 0;
+
+        press('Delete');                          // arms
+        for (let i = 0; i < 10; i++) press('Delete', { repeat: true }); // ...and is held
+        expect(game.saveManager.hasSave(1)).toBe(true);   // still there
+        expect(game.startMenuConfirmErase).toBe(1);       // still only ARMED
+        expect(game.state.gameState).toBe('START');       // and no repeat leaked through to start a run
+
+        press('Delete');                          // a second, deliberate press confirms
+        expect(game.saveManager.hasSave(1)).toBe(false);
+    });
+
+    it('held keys do not strobe the pause menu or the Options overlay', () => {
+        const { game } = instrumentedGame({ audio: 'all' });
+        game.state.unlocked.pauseMenu = true;
+        game.state.gameState = 'PLAYING';
+        press('Escape');
+        for (let i = 0; i < 5; i++) press('Escape', { repeat: true });
+        expect(game.state.gameState).toBe('PAUSED');      // it paused once, and stayed paused
+        press('Escape');
+        expect(game.state.gameState).toBe('PLAYING');
+
+        press('o');
+        for (let i = 0; i < 5; i++) press('o', { repeat: true });
+        expect(game.optionsOpen).toBe(true);
+        press('ArrowRight', { repeat: true });            // ...while a held arrow still nudges the volume
+        expect(game.settings.volume).toBeGreaterThan(0.4);
+    });
+
+    it("a held number key banks ONE deposit at Quantcy's, not your whole body", () => {
+        const { game } = instrumentedGame({ audio: 'all' });
+        game.state.score = 60; game.growSnake(60);
+        game.state.gameState = 'SHOP';
+        game.shopManager.open('quantcy', () => {});
+        press('1');                                       // Deposit 10
+        for (let i = 0; i < 5; i++) press('1', { repeat: true });
+        expect(game.state.unlocked.quantcyPrincipal).toBe(10);
+        expect(game.state.score).toBe(50);
+    });
+
+    it('the M audition survives the next keypress (the per-key music sync honours it)', () => {
+        const { game } = instrumentedGame({ audio: 'all' });
+        driveable(game);
+        press('m');
+        expect(game._auditionLayer).toBe(1);
+        game.audio.setMusicLayer.mockClear();
+        press('ArrowUp');                         // any steering key re-syncs the soundtrack
+        expect(game.audio.setMusicLayer).toHaveBeenLastCalledWith(1); // ...to the PREVIEW, not layer 0
+        expect(game.state.unlocked.musicLayer).toBe(0);               // and progression is untouched
+    });
 });
 
 // ---------------------------------------------------------------------------
@@ -282,7 +455,9 @@ describe('InputHandler', () => {
         const onFirstInput = vi.fn();
         key(' ', { onDialogAdvance: () => true, onAction, onFirstInput });
         expect(onAction).not.toHaveBeenCalled();
-        expect(onFirstInput).toHaveBeenCalledWith(true); // consumed reaches the skip too
+        // consumed reaches the skip too — and the EVENT rides along (second argument),
+        // so the engine can tell a real press from a held key's auto-repeat.
+        expect(onFirstInput).toHaveBeenCalledWith(true, expect.objectContaining({ key: ' ' }));
     });
 
     it('a Space with nothing to dismiss falls through to the action', () => {
@@ -290,7 +465,22 @@ describe('InputHandler', () => {
         const onFirstInput = vi.fn();
         key(' ', { onDialogAdvance: () => false, onAction, onFirstInput });
         expect(onAction).toHaveBeenCalledTimes(1);
-        expect(onFirstInput).toHaveBeenCalledWith(false);
+        expect(onFirstInput).toHaveBeenCalledWith(false, expect.objectContaining({ key: ' ' }));
+    });
+
+    it('a HELD Space (auto-repeat) advances nothing — text takes a new press', () => {
+        // A held key keeps firing keydown with repeat=true. Each one used to count as a
+        // fresh Space: a whole dialog at one line per repeat, and the terminal's release
+        // latch popped the instant a log finished typing.
+        const onDialogAdvance = vi.fn(() => true);
+        const onAction = vi.fn();
+        const onFirstInput = vi.fn();
+        input.handleKeyDown({ key: ' ', repeat: true }, onFirstInput, onDialogAdvance, onAction, undefined);
+        input.handleKeyDown({ key: 'Enter', repeat: true }, onFirstInput, onDialogAdvance, onAction, undefined);
+        expect(onDialogAdvance).not.toHaveBeenCalled();
+        expect(onAction).not.toHaveBeenCalled();
+        expect(onFirstInput).toHaveBeenCalledTimes(2); // the engine still hears it — and can see repeat
+        expect(onFirstInput.mock.calls[0][0]).toBe(false);
     });
 
     it('Enter behaves as Space for dialog advance', () => {

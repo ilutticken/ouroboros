@@ -75,6 +75,11 @@ export class StateManager {
             // out in the Wilds — see WILDS_MODULES / npcUiModule).
             gearMeter: false,          // HUD tachometer showing your current gear
             coordReadout: false,       // HUD sector-address readout (which room you're in)
+            // Every sector you have ever entered ('x,y' keys). The route map draws from
+            // THIS, never from the room cache: death and load both wipe that cache, so a
+            // map derived from it forgot the whole world each time (and hid your Map Pins
+            // until you walked back to each pinned room). Where you have been is progress.
+            visitedRooms: [],
             mapPinsTool: false,        // the Pause-Menu annotation tool (mark rooms on your map)
             pinShapes: 0,              // how many pin SHAPES you've unlocked (the tool grants the first)
             modulesFound: [],          // 'x,y' room keys of Wilds UI modules already picked up (no respawn)

@@ -8,7 +8,7 @@
 // and the death receipt.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NPC } from '../src/entities/NPC.js';
-import { ARCHITECT, LORE_FRAGS, BOOTH_LORE, CACHE_CHECKPOINT, HYDRATIA_DEATH } from '../src/content/dialogue.js';
+import { ARCHITECT, LORE_FRAGS, BOOTH_LORE, CACHE_CHECKPOINT, HYDRATIA_DEATH, DENNY, DENNY_INTRO } from '../src/content/dialogue.js';
 import { classifyRoomBeyond } from '../src/systems/RoomGenerator.js';
 import { mountDom, makeGame, step, finishDialog, recordingCtx, badGeometry } from './helpers.js';
 
@@ -1655,5 +1655,222 @@ describe('Playtest feedback (round 4)', () => {
         game.autoCommit();
         expect(game.saveManager.hasAuto(game.activeSlot)).toBe(true);
         game.saveManager.clearAll();
+    });
+});
+
+// ---------------------------------------------------------------------------------
+// THE REVIEW PASS (2026-10-07). Not a playtest round — a cold read of the whole
+// codebase, each finding reproduced before it was fixed. The set-piece ones (Denny's
+// catch, Port 0's walls, the bounce recoil) live in Act1.test.js; the ones that only
+// exist on the real key path (the text hold, the death screen) live in Input.test.js.
+describe('Review pass — what a full read found', () => {
+    beforeEach(mountDom);
+
+    // --- folded mass is still mass --------------------------------------------------
+    it('a second hit on the tick right after a bounce is another BOUNCE, not a death', () => {
+        // die() asked the PHYSICAL body whether there was anything to shed — and the
+        // physical body is one block for the first tick after every bounce. A panic turn
+        // into the next wall threw away a fold bounce() itself knows how to shed from.
+        const game = newGame();
+        game.state.upgrades.crumpleLevel = 1;
+        game.state.score = 30; game.growSnake(30);
+        game.die('wall');
+        expect(game.snake.body.length).toBe(1);
+        expect(game.pendingUnfold).toBe(20);
+
+        game.die('wall');                          // the corner
+        expect(game.state.gameState).toBe('PLAYING');
+        expect(game.state.score).toBe(10);
+        expect(ledgerBalanced(game)).toBe(true);
+
+        game.die('wall');                          // the last of it sheds...
+        expect(game.state.gameState).toBe('PLAYING');
+        game.die('wall');                          // ...and THEN there is nothing left
+        expect(game.state.gameState).toBe('DEAD');
+    });
+
+    it('a Glitch bite comes out of FOLDED mass — a just-crumpled worm is not "drained to nothing"', () => {
+        const game = newGame();
+        game.state.unlocked.borders = false;
+        game.apple = { x: 300, y: 300 }; game.npcs = []; game.obstacles = [];
+        game.snake.body = [{ x: 100, y: 100 }];    // folded: the tick after a bounce, or a throw
+        game.pendingUnfold = 12; game.state.score = 12;
+        game.glitches = [{ x: 120, y: 100 }];
+        step(game, { x: 20, y: 0 });               // the first unfold step lands on corruption
+
+        expect(game.state.gameState).toBe('PLAYING'); // it used to be die('glitch'), fold and all
+        expect(game.state.score).toBe(9);             // a 3-segment bite, like any other
+        expect(ledgerBalanced(game)).toBe(true);
+        expect(game.glitches.length).toBe(0);
+    });
+
+    it('...but a worm with nothing folded and nothing left still dies to it', () => {
+        const game = newGame();
+        game.state.unlocked.borders = false;
+        game.apple = { x: 300, y: 300 }; game.npcs = []; game.obstacles = [];
+        game.snake.body = [{ x: 100, y: 100 }];
+        game.glitches = [{ x: 120, y: 100 }];
+        step(game, { x: 20, y: 0 });
+        expect(game.state.gameState).toBe('DEAD');
+    });
+
+    // --- the route map remembers ----------------------------------------------------
+    it('the route map survives a death: visited sectors and Map Pins are durable', () => {
+        const game = makeGame({ ctx: true });
+        const u = game.state.unlocked;
+        u.borders = true; u.mapModule = true; u.mapPinsTool = true; u.pinShapes = 1;
+        game.shiftScreen(1, 0);
+        game.shiftScreen(1, 0);                    // Hub -> {1,0} -> {2,0}
+        game.mapPins['2,0'] = 0;
+        expect(u.visitedRooms).toEqual(['0,0', '1,0', '2,0']);
+
+        game.die('wall');                          // wipes the whole room cache
+        expect(Object.keys(game.worldManager.rooms)).toEqual(['0,0']);
+        expect(u.visitedRooms).toEqual(['0,0', '1,0', '2,0']); // ...but not where you have BEEN
+
+        // and the panel actually draws: the header, and the pin on a room you are not in
+        const ctx = recordingCtx();
+        game.renderer.ctx = ctx;
+        game.state.gameState = 'PLAYING';
+        game.draw();
+        const ops = ctx.__ops;
+        expect(ops.some(o => o.op === 'fillText' && o.args[0] === 'ROUTE')).toBe(true);
+        expect(badGeometry(ops)).toEqual([]);
+    });
+
+    it('the map round-trips a save, and an old file is seeded from the walls it opened', () => {
+        const game = newGame();
+        game.state.unlocked.borders = true;
+        game.shiftScreen(1, 0);
+        const save = JSON.parse(JSON.stringify(game.serialize()));
+
+        const reloaded = newGame();
+        reloaded.applySave(save);
+        expect(reloaded.state.unlocked.visitedRooms).toEqual(expect.arrayContaining(['0,0', '1,0']));
+
+        // A file from before the map had a memory: no visitedRooms, but it carries every
+        // wall you opened — and you stood on at least one side of each.
+        const old = JSON.parse(JSON.stringify(save));
+        delete old.unlocked.visitedRooms;
+        old.world.brokenWalls = ['0,0-1,0', '1,0-2,0', '5,-1-5,0'];
+        const migrated = newGame();
+        migrated.applySave(old);
+        expect(new Set(migrated.state.unlocked.visitedRooms))
+            .toEqual(new Set(['0,0', '1,0', '2,0', '5,-1', '5,0']));
+
+        // ...and a New Game starts the map over.
+        migrated.resetToNewGame();
+        expect(migrated.state.unlocked.visitedRooms).toEqual(['0,0']);
+    });
+
+    it('a saved snapshot does not alias the live visited list', () => {
+        const game = newGame();
+        const snap = game.serialize();
+        game.shiftScreen(1, 0);
+        expect(snap.unlocked.visitedRooms).toEqual(['0,0']); // the snapshot stayed a snapshot
+    });
+
+    // --- doors stay where they are ---------------------------------------------------
+    it("opening a wall that already has a door never MOVES it (Heur's exit from the Bay)", () => {
+        const game = makeGame({ width: 1000, height: 560 }); // the shipping board
+        const wm = game.worldManager;
+        const before = wm.getWeakPoint(5, -1, 'up');
+        expect(before).not.toBeNull();             // a carved rung of the north spine
+        wm.openScriptedDoor(5, -1, 'up');
+        expect(wm.getWeakPoint(5, -1, 'up')).toEqual(before);
+        expect(wm.isWallBroken(5, -1, 'up')).toBe(true);
+        expect(wm.dynamicScriptedDoors()).toEqual([]); // nothing conjured, nothing to persist
+    });
+
+    it('a door conjured on a hash-SOLID wall survives save/load, and a New Game forgets it', () => {
+        const game = newGame();
+        const wm = game.worldManager;
+        let solid = null;
+        for (let x = 1; x < 11 && !solid; x++) {
+            for (let y = -4; y < 5 && !solid; y++) {
+                if (!wm.getWeakPoint(x, y, 'right') && !wm.forcedSolid.has(wm.boundaryKey(x, y, 'right'))) solid = [x, y];
+            }
+        }
+        expect(solid).not.toBeNull();
+        wm.openScriptedDoor(solid[0], solid[1], 'right');
+        expect(wm.getWeakPoint(solid[0], solid[1], 'right')).not.toBeNull(); // a real span now
+        const save = JSON.parse(JSON.stringify(game.serialize()));
+
+        // A fresh page. Without the round trip the wall was "broken" but had no span:
+        // listed open, impassable, the route sealed behind you.
+        const reloaded = newGame();
+        reloaded.applySave(save);
+        expect(reloaded.worldManager.getWeakPoint(solid[0], solid[1], 'right')).not.toBeNull();
+        expect(reloaded.worldManager.isWallBroken(solid[0], solid[1], 'right')).toBe(true);
+
+        reloaded.resetToNewGame();
+        expect(reloaded.worldManager.getWeakPoint(solid[0], solid[1], 'right')).toBeNull();
+    });
+
+    // --- story memory is durable ----------------------------------------------------
+    it('Denny remembers you through a death — and still re-drops an unclaimed map', () => {
+        const game = newGame();
+        const u = game.state.unlocked;
+        const said = [];
+        game.dialogManager.start = (lines, cb) => { said.push(lines); if (cb) cb(); };
+        const freshDenny = () => new NPC(120, 100, 20, 'denny', DENNY_INTRO);
+
+        game.npcs = [freshDenny()];
+        game.npcDenny(game.npcs[0]);
+        expect(said[0]).toBe(DENNY_INTRO);                           // first meeting: the introduction
+        expect(game.npcs.some(n => n.id === 'mapitem')).toBe(true);
+
+        game.die('wall'); game.state.gameState = 'PLAYING';          // the room cache — and his sprite — are gone
+        expect(u.dennyMapDropped).toBe(false);                       // the unclaimed map was re-armed
+        said.length = 0;
+        game.npcs = [freshDenny()];                                  // what the generator hands back
+        game.npcDenny(game.npcs[0]);
+        expect(said[0]).toBe(DENNY.whisper);                         // he KNOWS you (it was the whole intro again)
+        expect(game.npcs.some(n => n.id === 'mapitem')).toBe(true);  // and the map still comes back — no soft-lock
+
+        said.length = 0;
+        game.npcDenny(game.npcs[0]);
+        expect(game.npcs.filter(n => n.id === 'mapitem').length).toBe(1); // ...exactly once
+    });
+
+    // --- small ones -------------------------------------------------------------------
+    it("the Encore's soft wall is the wall RING — the head never ends up inside the wall band", () => {
+        const game = newGame();
+        game.state.unlocked.borders = true;
+        game.apple = { x: 300, y: 100 }; game.npcs = []; game.glitches = []; game.obstacles = [];
+        game.snake.body = [{ x: 60, y: 300 }, { x: 80, y: 300 }];
+        game.input.direction = { x: -20, y: 0 }; game.input.nextDirection = { x: -20, y: 0 };
+        game.startEncore();
+        for (let i = 0; i < 8; i++) game.update(200);
+        expect(game.snake.head.x).toBe(game.ringLeft); // held at the first interior column
+        expect(game.state.gameState).toBe('ENCORE');
+    });
+
+    it('Reduce Motion reaches the DOM, and the dialog prompt obeys it and the 16px floor', async () => {
+        const game = newGame();
+        game.settings.reduceMotion = false;
+        game.applySettings();
+        expect(document.documentElement.classList.contains('reduce-motion')).toBe(false);
+        game.optionsOpen = true; game.optionsIndex = 2;   // the Reduce Motion row
+        game.optionsHandleKey('Enter');
+        expect(game.settings.reduceMotion).toBe(true);
+        expect(document.documentElement.classList.contains('reduce-motion')).toBe(true);
+        game.optionsHandleKey('Enter');                   // leave the page as we found it
+        expect(document.documentElement.classList.contains('reduce-motion')).toBe(false);
+
+        // The stylesheet is the other half, and no canvas test can see it (Render.test
+        // samples canvas text only — which is how a 12px, always-blinking prompt lived in
+        // the dialog box under a 16px, nothing-strobes law).
+        const fs = await import('node:fs');
+        const path = await import('node:path');
+        const css = fs.readFileSync(path.resolve(__dirname, '../src/style.css'), 'utf8');
+        const block = (sel) => {
+            const m = new RegExp(sel.replace(/[.#]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(css);
+            return m ? m[1] : '';
+        };
+        const px = /font-size:\s*calc\((\d+)px/.exec(block('#dialog-prompt'));
+        expect(px, 'no font-size on #dialog-prompt').not.toBeNull();
+        expect(Number(px[1])).toBeGreaterThanOrEqual(16);
+        expect(block('.reduce-motion #dialog-prompt')).toMatch(/animation:\s*none/);
     });
 });
