@@ -3,7 +3,7 @@
 # The game has no build step, so there is nothing to compile and nothing to deploy from
 # here — this workflow exists purely to answer one question on every push: does the thing
 # still work? That's the linter (the only static check a build-free ES-module project
-# gets) and the test suite (~400 tests, ~2s).
+# gets) and the test suite (~520 tests, a few seconds).
 #
 # Node 20 and 22 both run because the suite is the only consumer of Node here; the game
 # itself runs in a browser and never sees it.

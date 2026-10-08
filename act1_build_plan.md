@@ -1,5 +1,12 @@
 # Ouroboros — Act I Reconciled Build Plan
 
+> **Historical — this plan is fully built.** It is kept for the decisions and reasoning it records;
+> the living account of what shipped (and what later superseded parts of this) is `design_doc.md` §9.
+> Three things here are frozen at the sprint they were written in: the companion `design-*.md` files
+> named below were session working notes and were never committed to the repo; the line numbers into
+> `dialogue.js` have moved; and the "302 tests passing; nothing committed" status in §5 is that
+> sprint's (the suite is ~520 now, and the work is long since committed).
+
 *Single source of truth for the "make it click" pass. Synthesized from four grounded design passes + a reconciliation check, all read against the working tree. Companion detail lives in `design-economy.md`, `design-hydratia.md`, `design-structure.md`, `design-presentation.md`, `design-reconcile.md`.*
 
 **Reconciliation bottom line:** the four workstreams cohere. Every off-body Data value (bank, mine, autosave) lives in the durable `unlocked` set; `serialize()`/`resetScore()` keep `score` and durable progress cleanly separated; **usable Data is always on your body and always dies with you.** The real work is sequencing + merging one duplicated feature, not resolving contradictions.

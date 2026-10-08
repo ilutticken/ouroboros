@@ -2071,8 +2071,11 @@ export class GameEngine {
     // world; brake to 200ms and the world outpaces YOU.
     //
     // Precedent: Denny's Fall-Through already chases on his own 40ms clock, and it's the
-    // fight that reads best. Ambient drift is the slow half of the same idea; PURSUERS
-    // (HUSH, Denny) keep their own faster clocks, because being chased is the point.
+    // fight that reads best. Ambient drift is the slow half of the same idea; Denny's
+    // chase and Heur's ping keep their own faster clocks, because being chased is the
+    // point. (HUSH is NOT on a clock of its own, whatever an earlier version of this
+    // comment said: updateHush runs in the move-tick, one cell per tick — as do Gate's
+    // ring and Port 0's walls. They still go faster when you shift up.)
     get WORLD_STEP() { return 180; }        // ms per cell of ambient drift — just slower than gear 0
     get ENCROACH_COST() { return 1; }       // segments shed when the world runs into you
     get ENCROACH_COOLDOWN() { return 3; }   // world steps before the SAME mover can hit again

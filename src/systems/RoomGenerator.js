@@ -174,17 +174,21 @@ export class RoomGenerator {
             }
         } else if (worldManager && worldManager.landmarks && worldManager.landmarks.cadenza
                    && roomX === worldManager.landmarks.cadenza.x && roomY === worldManager.landmarks.cadenza.y) {
-            // Cadenza's sealed sector — the beacon's destination. PLACEHOLDER until her
-            // Sound Test minigame exists: a hazard-free room with Cadenza herself at
-            // center, so following the song resolves in SOMETHING rather than an empty
-            // random room that pings forever. (Beacon is silenced on arrival, Game.js.)
+            // Cadenza's sealed sector — the beacon's destination (silenced on arrival,
+            // Game.shiftScreen) and the stage for her DA CAPO Encore: an obstacle-free
+            // room with Cadenza at centre. Bumping her plays CADENZA_SCENE on first
+            // contact and then starts the performance (npcs.npcCadenza ->
+            // encounters.startEncore). Not a Safe Zone — an eaten apple can still seed a
+            // Glitch here; startEncore dissolves any before she sings.
             npcs.push(new NPC(cx, cy, this.gridSize, 'cadenza', CADENZA_SCENE));
         } else if (worldManager && worldManager.landmarks && worldManager.landmarks.cache
                    && roomX === worldManager.landmarks.cache.x && roomY === worldManager.landmarks.cache.y) {
             // Cache's cold-storage stacks — the sector she marks on your map at the end of
-            // her Hub questline. PLACEHOLDER destination (like Cadenza's) so "go find me"
-            // resolves in a real scene rather than an empty room. Uses a distinct id
-            // ('cachehome') so it is NOT the transient Hub apparition and reads plainly.
+            // her Hub questline, and the mandatory checkpoint before Port 0. The live
+            // conversation is GameEngine.talkToCacheHome, which branches on your Save /
+            // purge / checkpoint state; CACHE_HOME_SCENE is only the fallback the sprite
+            // carries (still tagged [PLACEHOLDER]). A distinct id ('cachehome') so it is
+            // NOT the transient Hub apparition.
             npcs.push(new NPC(cx, cy, this.gridSize, 'cachehome', CACHE_HOME_SCENE));
         } else if (worldManager && worldManager.landmarks && worldManager.landmarks.lostverse
                    && roomX === worldManager.landmarks.lostverse.x && roomY === worldManager.landmarks.lostverse.y) {

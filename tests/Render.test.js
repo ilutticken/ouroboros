@@ -248,12 +248,17 @@ describe('Renderer — frame invariants', () => {
         });
 
         it('holds the §2.6 16px floor on the surfaces you READ', () => {
-            // The canvas prose surfaces are START (boot menu) and DEAD (the receipt).
-            // DIALOG is NOT here: conversations are a DOM overlay, so they're governed by
-            // style.css, not this path. PAUSED is deliberately excluded too — it contains
-            // the MAP, a diagram whose room labels and pins are 6-7px glyphs, and its body
-            // text is currently 12px, tracked separately as a real §2.6 gap.
-            for (const s of ['START', 'DEAD']) {
+            // The canvas prose surfaces are START (boot menu), PAUSED (the diagnostic menu
+            // and inventory) and DEAD (the receipt). DIALOG is NOT here: conversations are
+            // a DOM overlay, so they're governed by style.css, not this path (Sprint2's
+            // review-pass block reads the stylesheet for that half).
+            //
+            // PAUSED used to be excluded: a leftover `font = '12px'` assignment in its
+            // overlay drew nothing but tripped this sampler. It is gone, and the menu is
+            // pinned. The route MAP stays out on purpose — a diagram whose room labels and
+            // pins are 6-7px glyphs, not prose — which is why this fixture leaves the map
+            // module uninstalled.
+            for (const s of ['START', 'PAUSED', 'DEAD']) {
                 const game = bootGame();
                 fullyUnlocked(game);
                 // The bare cold open paints only the void — the boot menu (and its text)

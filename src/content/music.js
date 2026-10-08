@@ -43,7 +43,10 @@ export const PERC = repeat(percBar(), 8);
 
 // The in-game LAYERED soundtrack. Each channel switches on at a music layer (1-3) and stacks:
 //   Layer 1 (Encore / Locked Groove) = bass groove
-//   Layer 2 (Beat 8 reboot)          = + arpeggiated pulse ("audio gains a bassline")
+//   Layer 2 (Beat 8 reboot)          = + arpeggiated pulse
+//                                      (the design doc words Beat 8 as "audio gains a
+//                                      bassline" — as built the bass is already Layer 1,
+//                                      and this is the voice that joins it)
 //   Layer 3 (Beat 16, 32-bit)        = + melody + percussion (full symphony)
 // Same note-data as the WAV demos; the player gates channels by the current layer.
 export const THEME_CHANNELS = [

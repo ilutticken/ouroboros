@@ -7,8 +7,9 @@
 //    1 NOISE (percussion). That's the palette the 16/32-bit eras will thicken, not replace.
 //  - PULSE duty cycle is the timbre knob: 12.5% = thin/reedy (arps), 25% = round/vocal
 //    (melody), 50% = hollow/soft (pads).
-//  - Per-note ADSR envelopes stop the "held oscillator" drone (the current annoyance):
-//    a quick attack + decay to a sustain, then a short release, so every note has shape.
+//  - Per-note ADSR envelopes stop the "held oscillator" drone (what the game's old
+//    soundtrack was): a quick attack + decay to a sustain, then a short release, so
+//    every note has shape.
 //  - Chords are implied by fast ARPEGGIOS on one pulse channel (the classic NES trick),
 //    not real polyphony.
 //  - A gentle VIBRATO on the melody gives Cadenza's line a singer's waver.
@@ -116,7 +117,7 @@ const N = Math.ceil(TOTAL_BEATS * (60 / BPM) * SR);
 const newBuf = () => new Float32Array(N);
 const L = (seq) => repeat(seq, LOOPS);
 
-// 01 — Cadenza's Theme: melody + arpeggio + bass. The main candidate (replaces the drone).
+// 01 — Cadenza's Theme: melody + arpeggio + bass (the in-game mix minus percussion).
 {
     const buf = newBuf();
     renderChannel(buf, { type: 'pulse', duty: 0.25, vol: 0.22, env: { a: .01, d: .08, s: .7, r: .08 }, vib: { rate: 5.5, depth: 0.006 }, seq: L(MELODY) }, BPM);
@@ -124,7 +125,8 @@ const L = (seq) => repeat(seq, LOOPS);
     renderChannel(buf, { type: 'tri', vol: 0.32, env: { a: .01, d: .10, s: .85, r: .06 }, seq: L(BASS) }, BPM);
     limit(buf); writeWav(path.join(__dirname, '01-cadenza-theme.wav'), buf);
 }
-// 02 — The Void (ambient baseline): soft pad + bass, NO melody. The quiet Layer-0/1 bed.
+// 02 — The Void (ambient): soft pad + bass, NO melody. The reference for the title-screen
+// piece (AudioEngine.startVoidAmbient) — not a music layer; Layer 0 in play is silence.
 {
     const buf = newBuf();
     renderChannel(buf, { type: 'pulse', duty: 0.5, vol: 0.09, env: { a: .3, d: .5, s: .7, r: .4 }, seq: L(PAD) }, BPM);

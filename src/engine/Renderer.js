@@ -533,10 +533,12 @@ export class Renderer {
             this.ctx.fillStyle = '#ff0000';
             this.ctx.font = '24px "Press Start 2P", monospace';
             this.ctx.fillText("THREAD SUSPENDED", this.canvas.width / 2, this.canvas.height / 2);
-            
+
             this.ctx.fillStyle = '#00ff00';
-            this.ctx.font = '12px "Press Start 2P", monospace';
-            
+            // (Every line below sets its own 16px font. A leftover 12px assignment sat
+            // here drawing nothing — and was the only reason Render.test.js had to leave
+            // PAUSED out of the §2.6 floor it pins.)
+
             const pulse = rm ? true : Math.floor(Date.now() / 500) % 2 === 0;
 
             // Cache's Save Function — offered from the REAL pause menu (not the Gate
@@ -606,8 +608,10 @@ export class Renderer {
             this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         }
 
-        // Death: the sim is frozen behind this. Dim the last frame (so you see WHERE you
-        // died) and prompt a restart, instead of the old silent teleport-to-hub.
+        // Death: the sim is frozen behind this. Dim the frame and prompt a restart, instead
+        // of the old silent teleport-to-hub. (The frame behind the dim is the room you
+        // will respawn IN, not where you died: die() has already reset the run and moved
+        // you by the time this draws.)
         if (state.gameState === 'DEAD') {
             this.ctx.shadowBlur = 0;
             this.ctx.fillStyle = 'rgba(6, 0, 0, 0.72)';

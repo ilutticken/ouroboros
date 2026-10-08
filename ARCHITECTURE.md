@@ -56,24 +56,25 @@ state is coded by shape + position, never colour alone; motion is telegraphed by
 
 ## 3. Codebase map
 
-**~9,750 lines of JS across 21 files.** No build step, no runtime dependencies, ES modules straight to
-the browser. The only "server" is `npx serve`, and its only job is satisfying the browser's requirement
-that ES modules arrive over HTTP. The two devDependencies (vitest, happy-dom) plus eslint exist for the
-test suite and the linter; nothing the player loads depends on npm at all.
+**~10,800 lines of JS across 21 files** (counts as of the 2026-10 review pass). No build step, no
+runtime dependencies, ES modules straight to the browser. The only "server" is `npx serve`, and its
+only job is satisfying the browser's requirement that ES modules arrive over HTTP. The three
+devDependencies (vitest, happy-dom, eslint) exist for the test suite and the linter; nothing the player
+loads depends on npm at all.
 
 ```
-index.html (43)  →  src/main.js (42)  →  GameEngine
+index.html (47)  →  src/main.js (47)  →  GameEngine
       │
-      ├── config.js  85   ← the logical board + the cabinet + computeFit (see §6)
-      ├── engine/    Game.js 2311  ← core: state machine, move-tick, physics, HUD
-      │              ├─ encounters.js 1022  mixin: the set-pieces
-      │              ├─ npcs.js       750   mixin: the cast & the economy
-      │              └─ boot.js       527   mixin: boot, menus, persistence
-      │              Renderer.js 1572 · Audio.js 641 · InputHandler.js 76
-      ├── systems/   WorldManager 400 · RoomGenerator 414 · ShopManager 211
-      │              SaveManager 252 · NarrativeManager 212 · DialogManager 57
-      ├── state/     StateManager.js 138
-      ├── content/   dialogue.js 801 · music.js 49
+      ├── config.js  89   ← the logical board + the cabinet + computeFit (see §6)
+      ├── engine/    Game.js 2758  ← core: state machine, move-tick, physics, HUD
+      │              ├─ encounters.js 1196  mixin: the set-pieces
+      │              ├─ npcs.js       817   mixin: the cast & the economy
+      │              └─ boot.js       591   mixin: boot, menus, persistence
+      │              Renderer.js 1707 · Audio.js 714 · InputHandler.js 90
+      ├── systems/   WorldManager 458 · RoomGenerator 446 · ShopManager 236
+      │              SaveManager 268 · NarrativeManager 230 · DialogManager 62
+      ├── state/     StateManager.js 143
+      ├── content/   dialogue.js 834 · music.js 57
       └── entities/  Snake.js 74 · NPC.js 13 · Glitch.js 7
 ```
 
@@ -86,9 +87,9 @@ Object.defineProperties(GameEngine.prototype, Object.getOwnPropertyDescriptors(E
 ```
 
 `defineProperties` + `getOwnPropertyDescriptors` (not `Object.assign`) is deliberate — it preserves
-**getters as getters**. `this` is still the engine inside every method, so no call site changes and the
-prototype exposes the same 153 members it always did. **To add a method, put it in the module for its
-layer** (object-literal syntax — comma-separated).
+**getters as getters**. `this` is still the engine inside every method, so the split changed no call
+site and no member of the prototype (153 before it, 153 after). **To add a method, put it in the module
+for its layer** (object-literal syntax — comma-separated).
 
 - **[Game.js](src/engine/Game.js)** — the core: constructor wiring, the state machine, the frame loop,
   the move-tick, collision/boundary physics, Data=segments, death/bounce, the HUD refreshers, `draw()`.
@@ -311,20 +312,29 @@ solid wall and kills you. **Sweep first, then breach.**
 4. **The detour** — Cadenza's Encore (boots the first music), the Wilds, Nibble's black market, Heur's
    decontamination.
 5. **Finale climb** (`purgeComplete`) — Cache's checkpoint (a committed save is mandatory) → **Port 0**,
-   a two-sided squeeze: Gate spawns holed walls that advance from the far side while Denny sweeps the
-   rear laying DENIED stamps. Reach Gate and he panics backwards into a stamp; Denny screams `BOSSSS-`
-   and holds him. The sector crashes, the palette snaps to 16-bit, and the Kernel releases its tail.
+   a two-sided squeeze: Gate spawns holed walls that advance from the far side (each one a hollow
+   outline for its first interval, then solid) while Denny sweeps the rear laying DENIED stamps on the
+   floor behind you. Reach Gate and he panics backwards into a stamp; Denny screams `BOSSSS-` and holds
+   him. The sector crashes, the palette snaps to 16-bit, and the Kernel releases its tail.
 
 **All five set-pieces are Snake-body puzzles:** Heur is Breakout with your body as the paddle · Denny
 turns *your own trail* into the maze · Gate's Override is a timing fight against a moving gap · Port 0
 is a closing box you have to cross · Cadenza's Encore is head-as-attack, body-as-sustain — with an
 **emergent length gate** (there is no `length >= N` check anywhere in the game).
 
-**Four of the five are non-lethal by construction. Heur is not** — his scan-ping reading your head is a
-wall touch, and his signature database is solid, so driving into it kills too. That is deliberate
+**Only Cadenza's Encore is non-lethal outright.** The other four can end a run on contact: a wall-grade
+hit on Gate's ring or on Port 0's advancing walls, a DENIED stamp in either Denny fight, and in Heur's
+Bay the scan-ping reading your head or the head driving into his solid database. Every one of those
+routes through `die()`, so a Crumple Buffer turns it into a bounce. Heur's lethality is deliberate
 (owner): the head is a one-cell target and the ping steps on its own fixed clock, so being caught by it
-means you drove into it. Retreat back out the entry door is always open, so losing is possible but never
-mandatory. **The no-UNAVOIDABLE-death law still holds everywhere; "non-lethal" no longer does.**
+means you drove into it.
+
+**What holds everywhere is the stronger law: no death is unavoidable.** Nothing is lethal on the tick
+it first appears (Gate's ring holds still when you arrive; a Port 0 wall is an outline before it is
+solid); no stamp is laid on a cell your head can enter that tick; Denny's catch cannot kill; the floor
+behind you closes at Port 0 but the way to Gate never does; and retreat out the entry door stays open
+in the Bay, the Fall-Through and the Override. Port 0 alone is one-way — which is what Cache's
+mandatory checkpoint is for.
 
 **Both Gate fights are tuned by constants at the top of their block in `encounters.js`**
 (`GATE3_APERTURE`, `GATE3_TURN_TICKS`, `FINALE_WALL_TICKS`, `FINALE_SPAWN_TICKS`, `FINALE_DENNY_TICKS`)
@@ -362,18 +372,32 @@ exactly what CI runs ([.github/workflows/ci.yml](.github/workflows/ci.yml)) on N
 - ~~Game.js is a god object~~ — **split** into Game.js (core) + three prototype mixins.
 - ~~The keydown listeners have load-bearing ordering with no test~~ — **pinned** in `Input.test.js`.
 - ~~Test helpers copy-pasted four times~~ — **consolidated** into `tests/helpers.js`.
-- ~~No linter, no CI, mixed line endings~~ — **all three added.**
+- ~~No linter, no CI, mixed line endings~~ — **a linter and CI added; endings normalized in the repo**
+  by `.gitattributes` (stored LF). A long-lived Windows working tree is still mixed on disk — each file
+  keeps the endings it had until git next rewrites it — so a `stash`/`checkout` round trip flips whole
+  files to CRLF without changing a character of content.
 - ~~`package.json` `"main"` points at a nonexistent `index.js`~~ — **removed.**
+- ~~§2.6 gap: the PAUSED overlay's body text is 12px~~ — **closed.** Every line on that overlay is
+  ≥16px, and `Render.test.js` pins the floor on START, PAUSED and DEAD. (The route map's own 6–7px room
+  labels stay exempt: a diagram, not prose.) The dialog box's prompt was the other 12px line and is
+  16px now; `Sprint2.test.js` reads the stylesheet for it, because no canvas test can see the DOM.
 - The **`P` dev cheat** (+10 Data) ships until release — one block to delete, marked in code. *(Held
   deliberately: it's how the owner fast-forwards a playtest run.)*
-- **§2.6 gap:** the PAUSED overlay's body text is 12px, under the stated 16px floor. The map's own
-  6–7px room labels are fine (a diagram, not prose), but the menu text isn't. `Render.test.js` pins the
-  floor on START and DEAD and deliberately excludes PAUSED rather than locking the gap in.
 - **Latent:** the dev cheat's handler allows `SHOP`, but ShopManager (#4) swallows the key before it
   (#5) ever runs, so `P` doesn't actually work in a shop. Harmless, and moot at release.
+- **Still under 16px, by omission rather than decision:** the shop overlay's item descriptions (12px)
+  and buttons (14px). §2.6 names the start, pause and death overlays and the dialog box; it does not
+  name the shop.
+- **Written but unreachable:** 2-Bit's `leaveComplaints` tug-back (he is never on the grid once he is
+  your rider), `QUANTCY.idle`, `CACHE.defensiveEcho`, and `npcGateScuffle` in both rebuilt Gate fights.
+  Left in place: whether those lines come back is a writing call, not a cleanup.
+- `eslint.config.js` imports `@eslint/js` and `globals`, which `package.json` does not declare — they
+  resolve only because eslint depends on them. Fine under npm's hoisting; a strict installer would not
+  find them.
 
-**Clean:** zero TODO/FIXME markers, lint-clean, no dead imports or dialogue exports, and comments
-routinely cite the playtest that motivated a fix.
+**Clean:** zero TODO/FIXME markers, lint-clean, no dead imports and no unused dialogue *exports* (the
+unreachable lines above live inside exports that are otherwise used), and comments routinely cite the
+playtest that motivated a fix.
 
 ---
 
@@ -398,6 +422,6 @@ offer; the loop) · the **Trading Sequence** (seeded in the ROM Vault) · Nibble
 **Localhost visibly rebuilding** as you sink Data into it (the Phase-4 idle hook) · **Encryption Keys**
 (a carryable key that rides the tail and opens gated doors — the next Zelda verb).
 
-**The standing content note:** everything in `dialogue.js` below ~L257 is marked **DRAFT** — playable,
-awaiting the owner's punch-up. Keep it *short and subtle*; the mystery is meant to unroll over hours,
+**The standing content note:** everything in `dialogue.js` below the `ACT I BUILD-OUT` banner (~L285)
+is marked **DRAFT** — playable, awaiting the owner's punch-up. Keep it *short and subtle*; the mystery is meant to unroll over hours,
 not the first fifteen minutes.
