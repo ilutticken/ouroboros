@@ -1239,14 +1239,17 @@ export class Renderer {
         } else if (npc.id === 'hydratia') {
             // HYDRATIA — the watery-cyan droplet from the boot screen (same silhouette,
             // so catching her THERE is finding her HERE), with her shy wide eyes.
+            // She FILLS her cell (BUGLOG BL-005): at the old 0.3g radius the droplet was
+            // 12px across on a near-black base, and read as half of 2-Bit's 16px square.
+            const r = g * 0.38, cy = y + g * 0.58;
             this.ctx.fillStyle = '#7ee8e0';
             this.ctx.beginPath();
-            this.ctx.arc(x + g / 2, y + g * 0.58, g * 0.3, 0, Math.PI * 2);
+            this.ctx.arc(x + g / 2, cy, r, 0, Math.PI * 2);
             this.ctx.fill();
-            this.ctx.fillRect(x + g / 2 - 1.5, y + g * 0.12, 3, g * 0.2); // the droplet nub
+            this.ctx.fillRect(x + g / 2 - g * 0.1, y + g * 0.03, g * 0.2, g * 0.25); // the droplet nub
             this.ctx.fillStyle = '#0a3a36'; // eyes (she was missing them on the boot screen too)
-            this.ctx.fillRect(x + g / 2 - 4, y + g * 0.52, 2.5, 2.5);
-            this.ctx.fillRect(x + g / 2 + 1.5, y + g * 0.52, 2.5, 2.5);
+            this.ctx.fillRect(x + g / 2 - 4.5, cy - 2.5, 3, 3);
+            this.ctx.fillRect(x + g / 2 + 1.5, cy - 2.5, 3, 3);
         } else if (npc.id === 'quantcy') {
             // QUANTCY — a strongbox of a program: a vault door (ring + keyhole) worn like
             // a face, with two narrow appraising eyes above it.
@@ -1642,6 +1645,14 @@ export class Renderer {
             // Summary line beneath the file name.
             this.ctx.font = `${MIN_FONT}px "Press Start 2P", monospace`;
             const sy = y + MIN_FONT + 6;
+            // A file whose shadow copy is NEWER than its manual save says so ON ITS ROW
+            // (BUGLOG BL-003). The [R] offer used to live only in the bottom prompt, and
+            // only for the highlighted file — so the one screen that can restore her
+            // copy never showed that there was one to restore.
+            if (s.exists && menu.confirmErase !== s.slot && s.autoSavedAt > (s.savedAt || 0)) {
+                this.ctx.fillStyle = selected ? '#7ee8e0' : '#3fa080';
+                this.ctx.fillText('auto backup newer — [R]', lx + body * 7, y);
+            }
             if (menu.confirmErase === s.slot) {
                 this.ctx.fillStyle = '#ff5555';
                 this.ctx.fillText('ERASE?  DEL again', lx + body, sy);

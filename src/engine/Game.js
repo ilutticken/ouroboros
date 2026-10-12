@@ -14,7 +14,7 @@ import { SaveManager } from '../systems/SaveManager.js';
 // handlers moved to npcs.js and the set-pieces to encounters.js.
 import { TWO_BIT, GATE, ARCHITECT, LOST_VERSE, HEUR, HUSH_INTERCEPT, DENNY_REMATCH,
          GATE_OVERRIDE, GATE_FINALE, ROM_DOOR_BONK, PORT0_COMPILING,
-         HYDRATIA_DEATH, INVENTORY_NAMES } from '../content/dialogue.js';
+         HYDRATIA_DEATH, INVENTORY_NAMES, UI_MODULES } from '../content/dialogue.js';
 import { classifyRoomBeyond } from '../systems/RoomGenerator.js';
 import { EncounterMethods } from './encounters.js';
 import { BootMethods } from './boot.js';
@@ -813,8 +813,11 @@ export class GameEngine {
             }
         }
 
-        // Remove Bite before saving so he isn't baked into the room's permanent state
-        const npcsWithoutBite = this.npcs.filter(n => n.id !== 'bite' && n.id !== 'cache');
+        // Remove Bite before saving so he isn't baked into the room's permanent state —
+        // and a Denny whose post is finished (he stays on screen until you leave; this is
+        // the leaving — see _maybeRetireDenny).
+        const npcsWithoutBite = this.npcs.filter(n => n.id !== 'bite' && n.id !== 'cache'
+            && !(n.id === 'denny' && this.dennyRetired));
         this.worldManager.saveRoom(this.apple, this.glitches, npcsWithoutBite, this.obstacles);
 
         this.worldManager.shiftRoom(dx, dy);
@@ -953,18 +956,21 @@ export class GameEngine {
     // Wipes the cached room so the next visit regenerates without him; RoomGenerator
     // gates his spawn on the same pair of flags for fresh sessions/loads.
     //
-    // ALSO strip him from the LIVE room. Install-on-pickup means the install (and so
-    // this retire) can fire while you are STANDING in {1,0} — and leaving a room writes
-    // the live npcs back into the cache (crossBorder -> saveRoom), which would resurrect
-    // the very cache this just deleted, Denny included, forever (review-confirmed: the
-    // reverse ordering — drop 2-Bit off first, come back for the map — hit it every time).
+    // HE DOES NOT VANISH IN FRONT OF YOU (BUGLOG BL-002). Install-on-pickup means the
+    // pair can complete while you are STANDING in {1,0}, and the first fix for that
+    // deleted him from the live room on the spot — the map flew into your HUD and the
+    // clerk who had just handed it over blinked out of existence. He stays until you
+    // leave. What must not happen is the bug that deletion was guarding against: leaving
+    // a room writes its live npcs back into the cache, which would bake him in forever.
+    // So shiftScreen leaves a retired Denny out of what it caches (dennyRetired), and
+    // here the cache is only wiped when you are somewhere else.
+    get dennyRetired() {
+        return !!(this.state.unlocked.mapModule && this.state.unlocked.biteDroppedOff);
+    }
     _maybeRetireDenny() {
-        if (this.state.unlocked.mapModule && this.state.unlocked.biteDroppedOff) {
-            delete this.worldManager.rooms['1,0'];
-            if (this.worldManager.currentRoomX === 1 && this.worldManager.currentRoomY === 0) {
-                this.npcs = this.npcs.filter(n => n.id !== 'denny');
-            }
-        }
+        if (!this.dennyRetired) return;
+        const here = this.worldManager.currentRoomX === 1 && this.worldManager.currentRoomY === 0;
+        if (!here) delete this.worldManager.rooms['1,0'];
     }
 
     // Record the sector you are standing in as VISITED — durable, in `unlocked`, because
@@ -1119,6 +1125,11 @@ export class GameEngine {
         if (npc.y < hy) ny = Math.min(npc.y + g, hy);
         else if (npc.y > hy) ny = Math.max(npc.y - g, hy);
         if (ny === npc.y || this._cellBlocked(npc.x, ny)) return;
+        // ...nor onto ANOTHER NPC (BUGLOG BL-001). Denny drops his map into his own
+        // column, so tracking your row walked him on top of it — and a bump resolves to
+        // the first NPC on the cell, so driving onto the map got you his whisper and no
+        // map, for as long as you kept approaching along the map's row.
+        if (this.npcs.some(n => n !== npc && n.x === npc.x && n.y === ny)) return;
         npc.y = ny;
     }
 
@@ -1201,8 +1212,46 @@ export class GameEngine {
             if (installed === 'map') this.state.unlocked.mapModule = true;
             this._maybeRetireDenny();
             this.state.gameState = 'DIALOG';
-            this.dialogManager.start(TWO_BIT.moduleInstalled, () => { this.state.gameState = 'PLAYING'; });
+            // 2-Bit names the tool ONLY IF HE IS ON YOUR TAIL (BUGLOG BL-001). Fetch the
+            // map after dropping him at Localhost and his line used to play anyway — a
+            // voice from a packet two sectors away. Without him the install reports
+            // itself, the way every other found module does.
+            const lines = this.hasBiteSegment ? TWO_BIT.moduleInstalled : UI_MODULES.topologyMap;
+            this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
         }
+    }
+
+    // THE DOOR JAMB CANNOT BE HIT (owner, BUGLOG BL-004: "that should not be possible").
+    //
+    // A doorway is one cell deep — the wall ring's own thickness — and five wide, and for
+    // the tick the head spends in it the cells to either side are the cut ends of the
+    // wall. Steering sideways there was a lethal wall hit. It happened most on ENTERING a
+    // room: the crossing is a 500ms black wipe, you come out of it already steering
+    // toward whatever you saw first, and the head is still standing in the frame.
+    //
+    // So a sideways step that would leave the doorway's span is never taken:
+    //   * a TURN pressed while passing through — you carry on through, and the turn you
+    //     asked for stays queued (nextDirection is untouched), so it lands the moment
+    //     you are clear of the frame. Nothing is eaten; it is just one cell late.
+    //   * a SLIDE along the inside of the frame that has run out of doorway — you are
+    //     turned in to the room, where the queued heading resumes along the wall.
+    // Sliding sideways WITHIN the span is still legal: it is how you back out of a door
+    // you have decided not to ram.
+    _steerClearOfJamb(prev) {
+        const h = this.snake.head, g = this.gridSize, d = this.input.direction;
+        const inSide = h.x < this.ringLeft || h.x >= this.ringRight;  // in the left/right wall's frame
+        const inCap = h.y < this.ringTop || h.y >= this.ringBottom;   // in the top/bottom wall's frame
+        if (inSide === inCap) return; // interior — or a corner, which is never a doorway
+        const sideways = inSide ? d.y !== 0 : d.x !== 0;
+        if (!sideways) return;
+        const dir = h.x < this.ringLeft ? 'left' : h.x >= this.ringRight ? 'right'
+            : h.y < this.ringTop ? 'up' : 'down';
+        const wp = this.worldManager.getWeakPoint(this.worldManager.currentRoomX, this.worldManager.currentRoomY, dir);
+        const cross = inSide ? h.y + d.y : h.x + d.x;
+        if (wp && cross >= wp.start && cross <= wp.end) return; // still inside the doorway
+        const inward = { left: { x: g, y: 0 }, right: { x: -g, y: 0 }, up: { x: 0, y: g }, down: { x: 0, y: -g } }[dir];
+        const wasThrough = inSide ? prev.x !== 0 : prev.y !== 0;
+        this.input.direction = wasThrough ? { x: prev.x, y: prev.y } : inward;
     }
 
     // Head trying to cross the room boundary (borders on, new head off-screen). Resolves the
@@ -1324,11 +1373,13 @@ export class GameEngine {
             // breaches cleanly.
             const dmg = Math.max(0, Math.min(3, this.gear));
             if (dmg <= 0) {
-                if (!this._wallBonking) this.audio.playDenied();
-                this._wallBonking = true;
-                this.gear = 0;
-                this.speed = this.baseSpeed;
-                return { stop: true }; // do not move
+                // TOO SLOW TO MARK IT: the door throws you back (owner, BUGLOG BL-004 —
+                // "bounce the way Crumple works"). This used to be a bonk: the head stayed
+                // wedged in the door frame, re-bonking every tick, with a jamb on either
+                // side and a forward tap that upshifted you straight into the lethal
+                // sub-max ram. A free rebound (nothing shed) puts you back in the room.
+                this.rebound();
+                return { stop: true }; // the head does not move this tick
             }
             if (this.gear >= 3) {
                 // MAX SPEED: clean breach.
@@ -1684,6 +1735,8 @@ export class GameEngine {
         const freshTurn = (n0.x !== 0 || n0.y !== 0) && (n0.x !== d0.x || n0.y !== d0.y);
         this.input.updateDirection();
         if (this._textHold && freshTurn) this._textHold = false;
+        // A door frame's side walls cannot be driven into (see _steerClearOfJamb).
+        if (!this._textHold && this.state.unlocked.borders) this._steerClearOfJamb(d0);
 
         if (!this._textHold && (this.input.direction.x !== 0 || this.input.direction.y !== 0)) {
 
@@ -1863,9 +1916,19 @@ export class GameEngine {
         // (dropSalvage skips any cell still occupied, which is why it must run post-fold).
         this.dropSalvage(shedCells, 3);
 
-        // BOUNCE off: reverse the travel direction (safe — length 1 now) and drop to
-        // minimum speed. Slow gear only exists with the gear system (tailRider); before
-        // that "minimum" is just base speed so you can still steer normally.
+        this._reverseAtMinSpeed();
+        this.audio.playCrack(); // an impact, not the death drone
+        // A bounce is a "little death" — Cache's back-up daemon leans in for a moment.
+        // Letter keys pressed in this window feed the death-code buffer (the ARG stays
+        // solvable for Crumple owners). §2.6: the Renderer shows a text cue while open;
+        // playCrack above is its audio twin.
+        this._argListenMs = 2000;
+    }
+
+    // BOUNCE off: reverse the travel direction (only safe once the body is folded to a
+    // single block) and drop to minimum speed. Slow gear only exists with the gear system
+    // (tailRider); before that "minimum" is just base speed so you can still steer.
+    _reverseAtMinSpeed() {
         const d = this.input.direction;
         if (d.x !== 0 || d.y !== 0) {
             const rev = { x: -d.x || 0, y: -d.y || 0 }; // || 0 avoids a stray -0
@@ -1875,12 +1938,21 @@ export class GameEngine {
         if (this.state.unlocked.tailRider) { this.gear = -1; this.speed = 200; }
         else { this.gear = 0; this.speed = this.baseSpeed; }
         this._wallBonking = false;
-        this.audio.playCrack(); // an impact, not the death drone
-        // A bounce is a "little death" — Cache's back-up daemon leans in for a moment.
-        // Letter keys pressed in this window feed the death-code buffer (the ARG stays
-        // solvable for Crumple owners). §2.6: the Renderer shows a text cue while open;
-        // playCrack above is its audio twin.
-        this._argListenMs = 2000;
+    }
+
+    // THE FREE BOUNCE — the Crumple Buffer's motion with nothing shed: the body folds
+    // under the head and you are sent back the way you came, re-extruding as you go. It
+    // is what a door does to a worm that hit it too slowly to mark it (crossBorder). No
+    // Data changes hands and nothing died, so there is no burst, no salvage, and no ARG
+    // listen window; the sound is the rubber-band refusal, not the crack of an impact.
+    // It needs no upgrade — owning a Crumple Buffer changes what a real HIT costs you,
+    // not whether a door can push you away.
+    rebound() {
+        const total = this.snake.body.length + this.pendingUnfold;
+        this.snake.body = [{ ...this.snake.head }];
+        this.pendingUnfold = Math.max(0, total - 1); // every segment kept; riders are positional
+        this._reverseAtMinSpeed();
+        this.audio.playDenied();
     }
 
     // Locomotion tail handling: while the body is UN-FOLDING after a bounce, each move

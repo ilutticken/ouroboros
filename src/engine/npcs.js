@@ -302,15 +302,40 @@ export const NpcMethods = {
             this.state.gameState = 'PLAYING';
             if (dropMap) {
                 this.state.unlocked.dennyMapDropped = true;
-                // Keep the drop ON-screen: if Denny tracked to the bottom row, npc.y + g
-                // would be off-canvas — invisible/unreachable — stranding the whole map chain.
-                let mapY = npc.y + this.gridSize;
-                if (mapY >= this.canvas.height) mapY = npc.y - this.gridSize;
-                this.npcs.push(new NPC(npc.x, Math.max(0, mapY), this.gridSize, 'mapitem', []));
+                const cell = this._mapDropCell(npc);
+                this.npcs.push(new NPC(cell.x, cell.y, this.gridSize, 'mapitem', []));
                 this.state.gameState = 'DIALOG';
-                this.dialogManager.start(TWO_BIT.dennyMapChime, () => { this.state.gameState = 'PLAYING'; });
+                // 2-Bit spots it ONLY IF HE IS ON YOUR TAIL (BUGLOG BL-001). After the
+                // drop-off he is a stall in Localhost, and his "Grab it!" still played
+                // from two sectors away. Without him, Denny notices his own map.
+                const chime = this.hasBiteSegment ? TWO_BIT.dennyMapChime : DENNY.mapDropAlone;
+                this.dialogManager.start(chime, () => { this.state.gameState = 'PLAYING'; });
             }
         });
+    },
+
+    // Where Denny's map lands: a cell beside him that you can actually drive onto. It
+    // used to be "the cell below him, or above if that is off-canvas" — which checked the
+    // canvas edge but not the WALL RING, so a Denny who had tracked you to the bottom row
+    // dropped his map inside the wall, where no head can go (the map chain, stranded).
+    // Below, above, right, left, in that order; the first that is interior floor, empty,
+    // and not under the worm. If he is somehow boxed in, the least-bad interior cell.
+    _mapDropCell(npc) {
+        const g = this.gridSize;
+        const borders = this.state.unlocked.borders;
+        const lo = borders ? g : 0;
+        const hiX = borders ? this.ringRight : this.canvas.width;
+        const hiY = borders ? this.ringBottom : this.canvas.height;
+        const inside = (c) => c.x >= lo && c.x < hiX && c.y >= lo && c.y < hiY;
+        const at = (c) => (o) => o && o.x === c.x && o.y === c.y;
+        const taken = (c) => (this.obstacles || []).some(at(c)) || (this.glitches || []).some(at(c))
+            || this.npcs.some(at(c)) || (this.dataMotes || []).some(at(c)) || at(c)(this.apple);
+        const underWorm = (c) => this.snake.body.some(at(c));
+        const around = [[0, g], [0, -g], [g, 0], [-g, 0]].map(([dx, dy]) => ({ x: npc.x + dx, y: npc.y + dy }));
+        return around.find(c => inside(c) && !taken(c) && !underWorm(c))
+            || around.find(c => inside(c) && !taken(c))
+            || around.find(inside)
+            || { x: npc.x, y: npc.y };
     },
 
     // Pick up Denny's map: it installs ON THE SPOT — the lift-and-fly animation plays

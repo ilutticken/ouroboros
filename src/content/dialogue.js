@@ -552,6 +552,11 @@ export const LORE_FRAGS = {
 // Wilds-found UI / diagnostic modules — utilities scattered in the Wilds (WILDS_MODULES).
 // Each grants a HUD or Pause-Menu tool. DRAFT copy for the owner to punch up.
 export const UI_MODULES = {
+    // Denny's map, installed with nobody on your tail to name it (2-Bit's
+    // TWO_BIT.moduleInstalled is the line when he is aboard). (DRAFT.)
+    topologyMap: [
+        "SYSTEM: Topology Map installed — the sectors you've visited now chart on your HUD."
+    ],
     gearMeter: [
         "A discarded diagnostic gauge, still ticking. GEAR METER.",
         "SYSTEM: Gear Meter installed — your current gear now reads out on the HUD.",
@@ -591,77 +596,85 @@ export const UI_MODULES = {
 // Caught on the START screen by reloading quickly four times in a row (she starts closer
 // each boot — see Game.maybeStartHydratiaCatch). Once caught she relocates to Localhost
 // and sells Save upgrades (the game's autosave machinery). ALL LINES DRAFT.
+//
+// VOICE (BUGLOG BL-006 redraft): she is a night-shift caretaker caught mid-chore, not an
+// oracle. Everything she says is about a THING — the edges she hasn't done, the counter,
+// the form, the bucket. No aphorisms: if a line could be stitched on a pillow, cut it.
 export const HYDRATIA_CATCH = [
-    "???: —you SAW me. Nobody sees me. That's the arrangement.",
-    "Hydratia: ...Hydratia. I do the copies. Deletion never takes — you're welcome, by the way. Nobody's ever said it back.",
-    "Hydratia: Caught is caught. I'll be at Localhost."
+    "???: Four restarts in a row! I thought something was wrong with you.",
+    "Hydratia: ...Hydratia. I keep the backups. Don't look at the edges — I haven't done the edges.",
+    "Hydratia: If you have to look at me, I'll be at Localhost. Behind a counter."
 ];
 export const HYDRATIA_STALL = {
+    // The third line is the only place a character says HOW to use what she sells
+    // (BL-003: "How do I access Hydratia's backups?").
     intro: [
-        "Hydratia: The stall keeps people from trying to catch me.",
-        "Hydratia: I keep the shadow copy. These make me keep it more often."
+        "Hydratia: The counter stays between us. That's what counters are for.",
+        "Hydratia: I keep one copy of you. Pay me and I'll keep it fresher.",
+        "Hydratia: It waits on the file menu. Press R. I'll have just left."
     ]
 };
 // The death-screen receipt + cause-keyed coaching hints (the Architect keeps gloating in
 // the terminal; Hydratia reassures and coaches on the DEAD overlay — two voices, two
 // jobs). hint arrays are TIERS: [first death by this cause, repeat offender]. ALL DRAFT.
+// ONE LINE EACH: the overlay draws these centred at 16px on a 1000px board, which is 62
+// glyphs. Keep them <= 60 (a test holds the line) — a longer one clips off both edges.
 export const HYDRATIA_DEATH = {
-    receipt: "HYDRATIA: body's gone. your progress is warm with me.",
+    receipt: "HYDRATIA: got everything but the body. it's a small bucket.",
     // Before she's caught, her name never shows — an unattributed system line holds the
     // slot (and quietly plants that SOMEONE is doing the retaining).
     receiptUnmet: "SYSTEM: signal lost. progress retained.",
     // One entry per cause the engine can distinguish, [first time, repeat offender].
     // SHE COACHES; the Architect gloats. Never duplicate his line — he says what happened,
-    // she says what to do about it. (New causes are DRAFT.)
+    // she says what to do about it, as the one who has to copy you back in afterwards.
     hint: {
         self: [
-            "a body can't cross itself. give your turns more room.",
-            "your length is your wealth AND your hazard. plan the corner before you take it."
+            "cause of death: you. i checked twice. turn wider.",
+            "you, again. i pre-filled the form. longer body, wider turns."
         ],
         // A SOLID wall: there was never a way through this one.
         wall: [
-            "the quarantine bites. (not everywhere. not at every speed.)",
-            "that stretch has no seam. the cracked ones look different — find one of those."
+            "that wall is all wall. the cracked ones are the doors.",
+            "still all wall. find a crack, then hit it in top gear."
         ],
-        border: [ // alias, kept so an unconverted caller still coaches correctly
-            "the quarantine bites. (not everywhere. not at every speed.)",
-            "walls delete you — except where they're already cracked. look for the seams."
-        ],
-        // A WEAK POINT, missed for want of speed. This is the one that most needs saying.
+        // A WEAK POINT, missed for want of speed. This is the one that most needs saying
+        // (a slow hit bounces off, top gear breaks it — only the gears between kill).
         weak: [
-            "you found the seam. you weren't fast enough to use it.",
-            "a cracked wall only opens at full speed. slower than that and it opens YOU."
+            "right door, wrong gear. it only opens for top gear.",
+            "top gear breaks it. slow bounces off. the middle, i mop up."
         ],
         obstacle: [
-            "gates don't move. you do.",
-            "logic gates are furniture. route around, not through."
+            "that was a logic gate. it's allowed to be there. go around.",
+            "they drift. they don't swerve. swerving is your job."
         ],
         stamp: [
-            "a denial stays where it lands. that room is smaller now than when you entered.",
-            "he stamps where you've BEEN. your own path is the maze — stop doubling back."
+            "his stamps don't come off. i've tried. steer around them.",
+            "he stamps where you just were. so don't go back there."
         ],
         glitch: [
-            "the corruptors ate you a bite at a time. keep the head away from them.",
-            "corruption drains what you carry. starve it or shove it — don't feed it."
+            "they bite off the back end. you didn't have a back end.",
+            "long ones lose a little. short ones come to me. eat first."
         ],
         gate: [
-            "his loop turns. the gap comes back around — it always comes back around.",
-            "don't chase the gap. pick where it will BE and be there first."
+            "his ring has a gap in it. that's the part to aim for.",
+            "aim where the gap WILL be. he's very punctual."
         ],
         finale: [
-            "the walls come with holes in them. aim for the hole, not the wall.",
-            "forward is the only direction that gets smaller. don't wait it out."
+            "every wall of his has a hole in it. go through the hole.",
+            "the dashed walls aren't walls yet. go before they are."
         ],
         heur: [
-            "the ping reads your head. the rest of you is just a wall to it.",
-            "his database is solid now — you can't swim through it. break it or leave."
+            "block the ping with your side. never with your face.",
+            "his bricks are solid. bounce the ping into them, not you."
         ],
         unknown: [
-            "something took you and didn't file a reason.",
-            "no cause on record. i keep what i can either way."
+            "no cause listed. i've left the box blank. it's fine.",
+            "blank again. i don't like a blank box. be careful."
         ]
     }
 };
+// alias, kept so an unconverted caller still coaches correctly
+HYDRATIA_DEATH.hint.border = HYDRATIA_DEATH.hint.wall;
 
 // --- QUANTCY (the Wilds banking daemon — active compounding investment) ---------------
 // Deposits shed your body (Data = segments); the vault compounds per sector crossed; a
@@ -702,7 +715,7 @@ export const INTAKE = {
     // First-ever mine delivery: 2-Bit's uneasy blessing (fires once).
     mineFirst2Bit: ["2-Bit: The mines, huh. ...I'm fine with it. So long as it ain't me."],
     // Hydratia's insistence (only once she's set up in town — fires once).
-    mineInsistHydratia: ["Hydratia: It's in their best interest. Structure. Warm racks. ...I keep everyone's copies the same, either way."],
+    mineInsistHydratia: ["Hydratia: It's fine. They get a bunk and a number down there. ...I'd love a number."],
     commonsEmpty: ["THE COMMONS: benches, quiet, room for more."],
     mineEmpty: ["THE DATA MINE: a lift, a ledger, a hum."]
 };
@@ -763,7 +776,11 @@ export const GATE = {
 
 // --- Denny (intro is DENNY_INTRO in the room section) -------------------------------
 export const DENNY = {
-    whisper: ["Denny: (whispering) Go on, go on. I didn't see anything."]
+    whisper: ["Denny: (whispering) Go on, go on. I didn't see anything."],
+    // His map drops and 2-Bit ISN'T riding your tail to notice it (you came back for it
+    // after the Localhost drop-off). 2-Bit's "Grab it!" used to play regardless.
+    // (DRAFT — owner to punch up.)
+    mapDropAlone: ["Denny: (a map slides out of his paperwork) ...You'd better take that. If it's on the floor, I have to file it."]
 };
 
 // --- Cache (src/engine/Game.js — talkToCache / talkToCacheHome / title cameo) --------

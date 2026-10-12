@@ -190,8 +190,8 @@ She was the system's boot fanfare, synthesized fresh and live every startup — 
 
 #### Hydratia — The Shy Keeper
 The caretaker daemon who has kept every cell in the box readable since first power — tucking data back in before it can fade, quietly un-doing entropy on her rounds — and the reason the Architect's deletions have never once *taken*. The most overworked thing in creation and the least seen: she exists at the edge of the screen, already ducking out of frame by the time the boot text clears. She named herself after a feeling of freshness she has never once had time to feel.
-- **Design:** a watery-cyan droplet — arc body plus a nub — with shy wide dark eyes set low, perched on a deep-water dark cell at her Localhost stall (the droplet glyph carries the light). The silhouette is pixel-identical to her boot-screen mote BY DESIGN: catching her there is finding her here.
-- **Voice:** Warm, hushed, apologetic about her own presence — a night-nurse's whisper doing a clerk's paperwork. *(DRAFT — owner to punch up)* *"Oh — no. Don't mind me. I was never here."* *"Carried Data: released. Everything you learned: kept. Everything you built: kept. You're all right."* She itemizes comfort like a receipt, because a receipt is the only proof she was ever in the room.
+- **Design:** a watery-cyan droplet — arc body plus a nub — with shy wide dark eyes set low, perched on a deep-water dark cell at her Localhost stall (the droplet glyph carries the light, and **fills the cell** — she is drawn as wide as any other character's square). The silhouette is pixel-identical to her boot-screen mote BY DESIGN: catching her there is finding her here.
+- **Voice:** Warm, hushed, apologetic about her own presence — a night-nurse's whisper doing a clerk's paperwork. **She talks about things, not truths** (playtest round 5): the edges she hasn't done, the counter, the form, the bucket. If a line of hers could be stitched on a pillow, it is wrong. *(DRAFT — owner to punch up)* *"Oh — no. Don't mind me. I was never here."* *"Carried Data: released. Everything you learned: kept. Everything you built: kept. You're all right."* She itemizes comfort like a receipt, because a receipt is the only proof she was ever in the room.
 - **Secret:** She is the reason you persist — every death you walk away from is her, catching what fell — and she has never been thanked. Not once, by anyone, in the entire uptime of the box.
 - **Plays as:** The in-world reason death-persistence works — she holds your durable `unlocked`/`upgrades` across the volatile length/score wipe, turning Snake's reset into a tender ritual — and the warm voice of the death-screen **receipt** that itemizes what persisted. SHY in-engine: glimpsed at the screen edge on page loads; reload quickly **four times in a row** and you catch her mid-duck, after which she relocates to **Localhost** and sells **Save upgrades** (the autosave machinery layered over Cache's manual ROM save). Bound to the box, she can't follow you through a breach — which is exactly why Cache's committed save is mandatory.
 - **Threads:** Keeps **2-Bit** remembering he was ever a Broker (and so, his guilt); keeps **Null** readable against its will, a love that won't let the dying rest; filed by **The Architect** as "background process" — while she quietly un-files everything he deletes.
@@ -395,7 +395,7 @@ As the game's mechanics evolve, it's important to document key implementation de
 - **Gotcha:** When you physically bite the tail, the snake's head overlaps the tail. If you close the shop and resume moving, you would instantly trigger a self-collision death on the next frame. To solve this, biting Bite immediately "consumes" your excess Data, shrinking the snake back down to a length of 2 (Head + Bite). This organically prevents the overlap bug while reinforcing the economy (spending Data for access).
 
 ### Room Transitions & the Smash Mechanic
-- **Design Rationale:** Weak points are *breakable barriers*, not free doorways. Three outcomes by gear: **base speed or slower** does nothing (a non-lethal bonk); a **sub-max hit (gear 1–2)** cracks the wall but the impact **RESTARTS you** (`die('weak')` — its own cause since the death-routing split, so the Architect and the death receipt can tell a missed weak point from a solid wall; a Crumple Buffer bounces it like any other hit) — the wall keeps *some* crack (`damageWall(...,cap = threshold-1)`, so sub-smashing alone can never reach the break point); a **max-gear (gear 3) hit** breaches cleanly (`breakWall` + pass). So **max speed is the only clean way through** — a deliberate skill gate. State lives on `WorldManager` (`damageWall`/`getWallDamage`/`brokenWalls`/`wallBreakThreshold = 3`). The Renderer draws a broken wall as an Open black gap and a cracked one orange→yellow.
+- **Design Rationale:** Weak points are *breakable barriers*, not free doorways. Three outcomes by gear: **base speed or slower** leaves no mark and **throws you back** (`rebound()` — the Crumple fold with nothing shed, no upgrade needed; it was a bonk that left the head wedged in the door frame until playtest round 5); a **sub-max hit (gear 1–2)** cracks the wall but the impact **RESTARTS you** (`die('weak')` — its own cause since the death-routing split, so the Architect and the death receipt can tell a missed weak point from a solid wall; a Crumple Buffer bounces it like any other hit) — the wall keeps *some* crack (`damageWall(...,cap = threshold-1)`, so sub-smashing alone can never reach the break point); a **max-gear (gear 3) hit** breaches cleanly (`breakWall` + pass). So **max speed is the only clean way through** — a deliberate skill gate. State lives on `WorldManager` (`damageWall`/`getWallDamage`/`brokenWalls`/`wallBreakThreshold = 3`). The Renderer draws a broken wall as an Open black gap and a cracked one orange→yellow.
 - **Weak points VARY** (`WorldManager.getWeakPoint`, the single source of truth for both the hit test and the Renderer). It returns a 5-cell `{start,end}` grid-aligned range or `null` (a **solid, lethal** wall). Existence AND position are derived from a deterministic FNV-1a hash of the canonical boundary key — so ~45% of Wilds walls are solid and the passable gaps sit at different offsets on each wall (you can't line up one row and smash straight through). It is symmetric (a shared wall reads identically from both rooms) and stable across visits. A **`mainPath`** set guarantees a weak point on every boundary along key routes, so the world is always traversable; dead-ends are fine because you can always retreat through the wall you came in by. `RoomGenerator` clears an obstacle lane aligned to each wall's weak point so a doorway is never blocked.
 - **Guaranteed corridors to landmarks (`WorldManager._carvePath` + `landmarks`).** `mainPath` is no longer a hardcoded list — it's *carved*. `_carvePath(ax,ay,bx,by)` walks an L-shaped room route (all horizontal steps, then vertical) and adds every boundary key along it to `mainPath`, forcing a breach-able weak point on each. Two carvings run at construction: (1) the guided spine **Hub → Localhost `[5,0]`**, and (2) a corridor from Localhost to **every entry in `landmarks`** — a registry of character home-sectors (`cadenza: {8,3}` and now `cache: {5,-4}` are live in `landmarks` — so Cache's guaranteed corridor Localhost→`{5,-4}` is already carved, the spine the Act I→II finale ascends; `nibble`/… still commented, added as they get homes). This is the **"guaranteed path to everyone"** system: no character can be sealed off by the random per-wall culling, and adding a character is one line. (Caveat: `getWeakPoint` hard-seals every Hub wall except `0,0-1,0`, so keep carved routes off the Hub's other three sides.) A landmark sector can still read as narratively "sealed" — the guarantee is only that *a* breach-able wall exists on the approach, not that it's easy.
 - The Hub (0,0) is a sealed quarantine: `getWeakPoint` returns a *central* weak point ONLY for the `0,0-1,0` wall (Beat 4's escape) and `null` for every other Hub wall (lethal).
@@ -797,6 +797,59 @@ including pacing one doorway (24 trips doubles it); the mine drip, Gate's ring a
 spawns you at the Hub even with the checkpoint committed; the pause menu paints over the
 map it annotates; 2-Bit's `leaveComplaints` tug-back and `QUANTCY.idle` can no longer
 play.
+
+### Playtest round 5 (IMPLEMENTED, owner-directed 2026-10-08) — doors, Denny, and Hydratia
+The ledger for this round is `BUGLOG.md` (BL-001…006); what follows is the reasoning that
+outlives the bugs.
+
+**A doorway has no sides you can die on.** The frame is one ring cell deep and five wide,
+with solid wall — a jamb — at either end. Two rules now hold inside it
+(`_steerClearOfJamb`, run every move-tick before the boundary check):
+- *A turn made in the frame waits until you are out of it.* If you were heading through,
+  you carry on through and the turn lands on the next cell; it is still buffered.
+- *Sliding along the frame turns you into the room at its end*, instead of into the jamb.
+
+Sideways movement **within** the opening is untouched, so nothing is taken away. A solid
+wall is as lethal as ever: this is only the cells a door put you in.
+
+**Too slow is a bounce; nearly fast enough is still a death.** A door hit at gear 0 or
+below used to be a bonk — the head stopped in the frame and re-bonked every tick, with a
+jamb on either side and a forward tap that upshifted straight into the lethal sub-max ram.
+It is now a free `rebound()`: the Crumple fold with nothing shed, heading reversed, back in
+the room on the next tick. **Gear 1–2 still destroys you** without a Crumple Buffer. That
+is deliberate and is the owner's to overrule: it is the Hub's tutorial (the Architect's
+*"it must reach MAXIMUM velocity"* leak fires on that death) and the reason the Buffer is
+worth buying. Cache's ROM-sealed door, Heur's seal and Port 0's shut aperture are still
+plain bonks — they are locked, not weak.
+
+**Denny's map (three small rules).**
+- *He does not walk onto it.* He dropped it into his own column and then tracked your row,
+  so on the natural loop back he was standing on it — and a bump resolves to the first NPC
+  on a cell, so driving onto the map played his whisper and installed nothing.
+- *It lands where you can reach it* (`_mapDropCell`): floor, not the wall ring, not under
+  furniture, and not under your own body if there is a choice.
+- *He leaves when you do.* He is retired once the map is installed **and** 2-Bit has been
+  dropped off, whichever comes second. When the second is the map, you are standing beside
+  him — and he was deleted from the live room mid-conversation. He now stays until you
+  cross out (`dennyRetired` is derived from the two flags, not remembered; `shiftScreen`
+  leaves him out of the room it stores).
+
+**A passenger's line needs the passenger.** 2-Bit named the map twice (when it dropped,
+when it installed) whether or not he was on your tail. Both now check `hasBiteSegment`;
+without him Denny says it himself and the install is a plain SYSTEM line. (The found-module
+scripts already solve this their own way — `2-Bit: (in your memory)` — and are untouched.)
+
+**Hydratia.**
+- *Size.* Her droplet was 12px across on a near-black base and read as half of 2-Bit. It
+  is 15px now, with the nub and eyes scaled to match the boot-screen silhouette.
+- *Where the backup is.* The [R] Warm Restore was announced only by the bottom prompt, for
+  the highlighted file. A file whose shadow copy is newer now says so on its own row; her
+  stall intro says where it waits; all three tier descriptions carry the key.
+- *Her voice.* Redrafted end to end (still DRAFT). The old lines reached for meaning —
+  *"your length is your wealth AND your hazard"* — and she has no time for meaning; she
+  has rounds. The death hints are also **one line, 60 glyphs or fewer**: the overlay draws
+  them centred at 16px on a 1000px board, and 13 of the old 22 ran off both edges. A test
+  holds the length.
 
 ### PENDING — Localhost upgrades with Data spent
 Still open (owner-flagged): sinking Data in Localhost should visibly **rebuild the village** (more citizens/structures/services), a Phase-4 idle hook and a diegetic reason the Safe Zone matters.

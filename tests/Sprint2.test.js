@@ -8,7 +8,7 @@
 // and the death receipt.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NPC } from '../src/entities/NPC.js';
-import { ARCHITECT, LORE_FRAGS, BOOTH_LORE, CACHE_CHECKPOINT, HYDRATIA_DEATH, DENNY, DENNY_INTRO } from '../src/content/dialogue.js';
+import { ARCHITECT, LORE_FRAGS, BOOTH_LORE, CACHE_CHECKPOINT, HYDRATIA_DEATH, HYDRATIA_STALL, DENNY, DENNY_INTRO, TWO_BIT, UI_MODULES } from '../src/content/dialogue.js';
 import { classifyRoomBeyond } from '../src/systems/RoomGenerator.js';
 import { mountDom, makeGame, step, finishDialog, recordingCtx, badGeometry } from './helpers.js';
 
@@ -1245,9 +1245,12 @@ describe('Playtest feedback (round 2)', () => {
         const game = newGame();
         game.worldManager.currentRoomX = 1; game.worldManager.currentRoomY = 0;
         expect(game.worldManager.getOrCreateRoom(game.state.unlocked).npcs.some(n => n.id === 'denny')).toBe(true);
+        // The pair completes where it usually does: at Localhost, when 2-Bit hops off.
+        game.worldManager.currentRoomX = 5; game.worldManager.currentRoomY = 0;
         game.state.unlocked.mapModule = true;
         game.state.unlocked.biteDroppedOff = true;
         game._maybeRetireDenny(); // the cached room is wiped when the pair completes
+        game.worldManager.currentRoomX = 1; game.worldManager.currentRoomY = 0;
         const after = game.worldManager.getOrCreateRoom(game.state.unlocked);
         expect(after.npcs.some(n => n.id === 'denny')).toBe(false);
     });
@@ -1546,15 +1549,24 @@ describe('Playtest feedback (round 3)', () => {
     // Review-confirmed: install-on-pickup means the retire can fire while you STAND in
     // Denny's room — and leaving a room writes the live npcs back into the cache, which
     // resurrected the cache the retire had just deleted, Denny included, forever.
-    it("retiring Denny while standing in {1,0} strips him from the LIVE room too", () => {
+    //
+    // The first fix for that deleted him from the live room on the spot, so he blinked
+    // out the instant the map installed (BUGLOG BL-002). He now stays until you leave;
+    // the save-on-exit is what skips him.
+    it("retiring Denny while standing in {1,0}: he STAYS until you leave, then is gone for good", () => {
         const game = newGame();
         game.worldManager.currentRoomX = 1; game.worldManager.currentRoomY = 0;
+        game.apple = { x: 300, y: 300 }; game.glitches = []; game.obstacles = [];
         game.npcs = [new NPC(120, 100, 20, 'denny', [])];
         game.state.unlocked.mapModule = true;
         game.state.unlocked.biteDroppedOff = true;
         game._maybeRetireDenny();
-        expect(game.npcs.some(n => n.id === 'denny')).toBe(false); // save-on-exit stays clean
-        expect(game.worldManager.rooms['1,0']).toBeUndefined();
+        expect(game.npcs.some(n => n.id === 'denny')).toBe(true);  // still standing right there
+
+        game.shiftScreen(1, 0);                                    // you leave...
+        expect(game.worldManager.rooms['1,0'].npcs.some(n => n.id === 'denny')).toBe(false); // ...and he is not cached
+        game.shiftScreen(-1, 0);                                   // ...and come back
+        expect(game.npcs.some(n => n.id === 'denny')).toBe(false); // his post is empty
     });
 });
 
@@ -1872,5 +1884,206 @@ describe('Review pass — what a full read found', () => {
         expect(px, 'no font-size on #dialog-prompt').not.toBeNull();
         expect(Number(px[1])).toBeGreaterThanOrEqual(16);
         expect(block('.reduce-motion #dialog-prompt')).toMatch(/animation:\s*none/);
+    });
+});
+
+// ---------------------------------------------------------------------------------
+// PLAYTEST 2026-10-08 — entries are keyed to BUGLOG.md.
+describe('Playtest 2026-10-08 (BUGLOG.md)', () => {
+    beforeEach(mountDom);
+
+    it("BL-001: Denny's goalie step never parks him on his own dropped map", () => {
+        // He drops the map into his own column, then tracks your row — straight onto it.
+        // A bump resolves to the first NPC on the cell, so the map could not be picked up.
+        const game = newGame();
+        game.state.unlocked.borders = false;
+        game.apple = { x: 300, y: 300 }; game.glitches = []; game.obstacles = [];
+        const denny = new NPC(200, 200, 20, 'denny', []);
+        game.npcs = [denny, new NPC(200, 220, 20, 'mapitem', [])];
+        game.snake.body = [{ x: 260, y: 220 }];      // you, on the map's row
+        game._tick = 2; game.updateDenny();
+        game._tick = 4; game.updateDenny();
+        expect(denny.y).toBe(200);                    // he holds beside it, not on it
+
+        game.snake.body = [{ x: 220, y: 220 }];
+        step(game, { x: -20, y: 0 });                 // drive onto the map
+        expect(game.moduleLoad && game.moduleLoad.kind).toBe('map'); // the MAP answers, not Denny
+    });
+
+    it('BL-001: 2-Bit only talks about the map when he is actually on your tail', () => {
+        // Fetch the map after dropping him at Localhost and both of his lines still
+        // played — a voice from a packet two sectors away.
+        const run = (aboard) => {
+            const said = [];
+            const game = newGame();
+            const u = game.state.unlocked;
+            u.tailRider = true; u.biteDroppedOff = !aboard;
+            game.dialogManager.start = (lines, cb) => { said.push(lines); if (cb) cb(); };
+            game.npcs = [new NPC(120, 100, 20, 'denny', DENNY_INTRO)];
+            game.snake.body = [{ x: 120, y: 100 }, { x: 100, y: 100 }];
+            game.npcDenny(game.npcs[0]);                               // he drops it
+            const drop = said[said.length - 1];
+            game.startModuleLoad('map', 120, 120);
+            game.updateModuleLoad(600); game.updateModuleLoad(700);    // ...and it installs
+            return { drop, install: said[said.length - 1] };
+        };
+        const withHim = run(true);
+        expect(withHim.drop).toBe(TWO_BIT.dennyMapChime);
+        expect(withHim.install).toBe(TWO_BIT.moduleInstalled);
+
+        const alone = run(false);
+        expect(alone.drop).toBe(DENNY.mapDropAlone);
+        expect(alone.install).toBe(UI_MODULES.topologyMap);
+        expect([...alone.drop, ...alone.install].join(' ')).not.toMatch(/2-Bit/);
+    });
+
+    it('BL-001: the map never drops into the wall ring, or under your own body', () => {
+        const game = newGame();
+        game.state.unlocked.borders = true;
+        game.apple = { x: 300, y: 100 }; game.glitches = []; game.obstacles = [];
+        const bottom = game.ringBottom - 20;                           // the last interior row
+        const denny = new NPC(200, bottom, 20, 'denny', []);
+        game.npcs = [denny];
+        game.snake.body = [{ x: 200, y: bottom }, { x: 200, y: bottom - 20 }]; // you came DOWN onto him
+        const cell = game._mapDropCell(denny);
+        // below him is the wall (the old drop cell); above him is your neck; so: beside him
+        expect(cell).toEqual({ x: 220, y: bottom });
+    });
+
+    it('BL-002: Denny is still standing there when the map finishes installing', () => {
+        const game = newGame();
+        const u = game.state.unlocked;
+        u.tailRider = true; u.biteDroppedOff = true;                   // you came back for the map
+        game.worldManager.currentRoomX = 1; game.worldManager.currentRoomY = 0;
+        game.npcs = [new NPC(120, 100, 20, 'denny', [])];
+        game.startModuleLoad('map', 120, 120);
+        game.updateModuleLoad(600); game.updateModuleLoad(700);
+        finishDialog(game);
+        expect(u.mapModule).toBe(true);
+        expect(game.npcs.some(n => n.id === 'denny')).toBe(true);      // he used to blink out here
+    });
+
+    // --- BL-004: the door frame ----------------------------------------------------------
+    // {1,0}'s west wall is the Hub's east door: a centred span that always exists.
+    const inDoorFrame = (game) => {
+        const u = game.state.unlocked;
+        u.borders = true;
+        game.worldManager.currentRoomX = 1; game.worldManager.currentRoomY = 0;
+        game.apple = { x: 300, y: 300 }; game.glitches = []; game.npcs = []; game.obstacles = [];
+        return game.worldManager.getWeakPoint(1, 0, 'left');
+    };
+
+    it('BL-004: a turn pressed while passing through a doorway cannot hit the jamb', () => {
+        // The crossing is a black wipe; you come out of it already steering, and the head
+        // is still standing in the frame. That sideways press was a wall death.
+        const game = newGame();
+        const wp = inDoorFrame(game);
+        game.snake.body = [{ x: 0, y: wp.start }, { x: -20, y: wp.start }]; // just entered, at the span's top cell
+        game.input.direction = { x: 20, y: 0 };
+
+        step(game, { x: 0, y: -20 });                  // UP — straight into the cut end of the wall
+        expect(game.state.gameState).toBe('PLAYING');
+        expect(game.snake.head).toMatchObject({ x: 20, y: wp.start }); // carried on THROUGH instead
+
+        game.update(1000);                             // ...and the turn lands the moment you are clear
+        expect(game.snake.head).toMatchObject({ x: 20, y: wp.start - 20 });
+    });
+
+    it('BL-004: sliding along the inside of a door frame turns you into the room at its end', () => {
+        const game = newGame();
+        const wp = inDoorFrame(game);
+        game.snake.body = [{ x: 0, y: wp.start + 20 }];
+        game.input.direction = { x: 0, y: -20 }; game.input.nextDirection = { x: 0, y: -20 };
+
+        game.update(1000);                             // one more cell of doorway: a legal slide
+        expect(game.snake.head).toMatchObject({ x: 0, y: wp.start });
+        game.update(1000);                             // out of doorway — it used to be the jamb, and a death
+        expect(game.state.gameState).toBe('PLAYING');
+        expect(game.snake.head).toMatchObject({ x: 20, y: wp.start });
+    });
+
+    it('BL-004: a door hit too slowly to mark it throws you back — a free, Crumple-style bounce', () => {
+        const game = newGame();
+        const u = game.state.unlocked;
+        u.borders = true; u.tailRider = true; u.biteDroppedOff = true;
+        expect(game.state.upgrades.crumpleLevel).toBe(0);              // no upgrade needed
+        game.apple = { x: 100, y: 100 }; game.glitches = []; game.npcs = []; game.obstacles = [];
+        game.snake.body = [];
+        for (let i = 0; i < 6; i++) game.snake.body.push({ x: 360 - i * 20, y: 200 }); // the Hub's east door, dead ahead
+        game.state.score = 5;
+        game.gear = 0;
+        game.input.direction = { x: 20, y: 0 }; game.input.nextDirection = { x: 20, y: 0 };
+
+        game.update(1000);                             // into the frame
+        game.update(1000);                             // ...and against the door, at base speed
+        expect(game.state.gameState).toBe('PLAYING');
+        expect(game.worldManager.currentRoomX).toBe(0);                // did not cross
+        expect(game.worldManager.isWallBroken(0, 0, 'right')).toBe(false);
+        expect(game.input.direction).toEqual({ x: -20, y: 0 });        // thrown back the way you came
+        expect(game.snake.body.length).toBe(1);                        // folded, like a Crumple...
+        expect(game.state.score).toBe(5);                              // ...but nothing shed
+        expect(ledgerBalanced(game)).toBe(true);
+
+        game.update(1000);                             // and you are back in the room, not wedged in the frame
+        expect(game.snake.head.x).toBe(360);
+        expect(game.state.gameState).toBe('PLAYING');
+    });
+
+    it('BL-004: a SUB-MAX ram still destroys you — the bounce is for too slow, not for nearly', () => {
+        // The gear-1/2 death is the Hub tutorial (the Architect's "it must reach MAXIMUM
+        // velocity" leak fires on it), so it is unchanged without a Crumple Buffer.
+        const game = newGame();
+        const u = game.state.unlocked;
+        u.borders = true; u.tailRider = true; u.biteDroppedOff = true;
+        game.apple = { x: 100, y: 100 }; game.glitches = []; game.npcs = []; game.obstacles = [];
+        game.snake.body = [{ x: 380, y: 200 }, { x: 360, y: 200 }, { x: 340, y: 200 }]; // already in the frame
+        game.state.score = 25;                         // mass enough for gear 2, not for gear 3
+        game.gear = 2;
+        game.input.direction = { x: 20, y: 0 }; game.input.nextDirection = { x: 20, y: 0 };
+        game.update(1000);
+        expect(game.state.gameState).toBe('DEAD');
+    });
+
+    it('BL-003: a file with a newer shadow copy says so on its own row, highlighted or not', () => {
+        const game = makeGame({ ctx: true, playing: false });
+        const ctx = recordingCtx();
+        game.renderer.ctx = ctx;
+        game.renderer.drawStartScreen({ startMenu: { index: 2, confirmErase: null, slots: [
+            { slot: 1, exists: true, meta: { place: 'Hub', mods: 1 }, savedAt: 100, autoSavedAt: 200 }, // hers is newer
+            { slot: 2, exists: true, meta: { place: 'Hub', mods: 1 }, savedAt: 300, autoSavedAt: 200 }, // yours is newer
+            { slot: 3, exists: false, meta: null, savedAt: null, autoSavedAt: null },                   // the highlighted row
+        ] } });
+        const text = ctx.__ops.filter(o => o.op === 'fillText');
+        const marks = text.filter(o => /auto backup newer/.test(o.args[0]));
+        expect(marks.length).toBe(1);                  // file 1 only — never offered when it would roll you BACK
+        expect(marks[0].args[0]).toContain('[R]');
+        expect(marks[0].args[2]).toBe(text.find(o => o.args[0] === 'FILE 1').args[2]); // on file 1's row
+        // ...and the stall, which is where you buy it, says how to use it.
+        expect(HYDRATIA_STALL.intro.join(' ')).toMatch(/file menu\. Press R\./);
+        expect(game.shopManager.vendors.hydratia.items.every(i => /\[R\]/.test(i.desc))).toBe(true);
+    });
+
+    it('BL-005: Hydratia fills her cell — as wide as the square 2-Bit is drawn as', () => {
+        const game = makeGame({ ctx: true });
+        const ctx = recordingCtx();
+        game.renderer.ctx = ctx;
+        const g = game.gridSize;
+        game.renderer.drawNpcFeatures({ id: 'hydratia', x: 100, y: 100 }, game.state);
+        const [cx, cy, r] = ctx.__ops.find(o => o.op === 'arc').args;
+        expect(r * 2).toBeGreaterThanOrEqual(g - 5);   // 2-Bit's padded square is g - 4 across
+        expect(cx - r).toBeGreaterThanOrEqual(100);    // ...and she still stays inside her own cell
+        expect(cx + r).toBeLessThanOrEqual(100 + g);
+        expect(cy + r).toBeLessThanOrEqual(100 + g);
+        const nub = ctx.__ops.find(o => o.op === 'fillRect').args;
+        expect(nub[1]).toBeGreaterThanOrEqual(100);
+    });
+
+    it('BL-006: every death-screen line of hers fits the board on one line', () => {
+        // Drawn centred at 16px in a monospace face on a 1000px board: 62 glyphs is the
+        // wall, and a longer line clips off BOTH edges (13 of the old 22 hints did).
+        const lines = [HYDRATIA_DEATH.receipt, HYDRATIA_DEATH.receiptUnmet,
+            ...Object.values(HYDRATIA_DEATH.hint).flat()];
+        for (const l of lines) expect(l.length, l).toBeLessThanOrEqual(60);
+        expect(HYDRATIA_DEATH.hint.border).toBe(HYDRATIA_DEATH.hint.wall); // one line to punch up, not two
     });
 });

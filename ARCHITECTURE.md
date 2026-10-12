@@ -406,7 +406,7 @@ playtest that motivated a fix.
 ```bash
 npm start      # npx serve -p 8080 .   → http://localhost:8080
 npm test       # vitest, watch mode
-npm run check  # lint + tests — what CI runs (~520 tests, ~2s)
+npm run check  # lint + tests — what CI runs (~530 tests, ~2s)
 npm run lint   # eslint . (add :fix to auto-fix)
 ```
 
