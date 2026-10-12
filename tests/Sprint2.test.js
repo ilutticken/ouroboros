@@ -835,9 +835,13 @@ describe('Scanner pockets + the BEYOND read', () => {
         expect(classifyRoomBeyond(11, 2, wm, u)).toBe('lore');
         expect(classifyRoomBeyond(4, 2, wm, u)).toBe('someone');
         expect(classifyRoomBeyond(11, -4, wm, u)).toBe('landmark'); // Nibble
-        expect(classifyRoomBeyond(6, 1, wm, u)).toBeNull();         // plain Wilds
+        expect(classifyRoomBeyond(5, 2, wm, u)).toBeNull();         // plain Wilds
         // consumed content stops echoing
-        expect(classifyRoomBeyond(2, 2, wm, { modulesFound: ['2,2'] })).toBeNull();
+        expect(classifyRoomBeyond(8, 2, wm, { modulesFound: ['8,2'] })).toBeNull();
+        // install disks and keys echo as a pickup until they are taken (BL-014/016)
+        expect(classifyRoomBeyond(6, 1, wm, u)).toBe('module');     // the Crumple Buffer disk
+        expect(classifyRoomBeyond(6, 1, wm, { softwareFound: ['crumple'] })).toBeNull();
+        expect(classifyRoomBeyond(2, 2, wm, { keysFound: ['2,2'] })).toBeNull();
     });
 
     it('a sweep along a wall reveals WHAT IS BEYOND it (and it fades)', () => {
@@ -969,11 +973,11 @@ describe('The Data Mines (passive drip, capped, collected as motes)', () => {
     it("2-Bit's Compression II appears only at >= 3 miners", () => {
         const game = newGame();
         game.shopManager.open('bite', () => {});
-        expect(game.shopManager.rows.some(r => r.item.key === '6')).toBe(false);
+        expect(game.shopManager.rows.some(r => r.item.name === 'Data Compression II')).toBe(false);
         game.shopManager.close();
         game.state.unlocked.refugeesMined = 3;
         game.shopManager.open('bite', () => {});
-        expect(game.shopManager.rows.some(r => r.item.key === '6')).toBe(true);
+        expect(game.shopManager.rows.some(r => r.item.name === 'Data Compression II')).toBe(true);
         game.shopManager.close();
     });
 });
@@ -1153,7 +1157,7 @@ describe('Review fixes (sprint 2)', () => {
         const game = newGame();
         game.state.score = 60;
         game.growSnake(60);
-        const compII = game.shopManager.vendors.bite.items.find(i => i.key === '6');
+        const compII = game.shopManager.vendors.bite.items.find(i => i.name === 'Data Compression II');
         game.shopManager.purchase(compII); // gate closed: refugeesMined = 0
         expect(game.state.upgrades.dataCompression2).toBe(false);
         expect(game.state.score).toBe(60); // nothing charged
@@ -1740,14 +1744,16 @@ describe('Review pass — what a full read found', () => {
         expect(Object.keys(game.worldManager.rooms)).toEqual(['0,0']);
         expect(u.visitedRooms).toEqual(['0,0', '1,0', '2,0']); // ...but not where you have BEEN
 
-        // and the panel actually draws: the header, and the pin on a room you are not in
-        const ctx = recordingCtx();
+        // and the panel actually draws — on ITS canvas (BL-015), three rooms and the pin
+        const ctx = recordingCtx(), map = recordingCtx();
         game.renderer.ctx = ctx;
+        game.renderer.mapCtx = map;
         game.state.gameState = 'PLAYING';
         game.draw();
-        const ops = ctx.__ops;
-        expect(ops.some(o => o.op === 'fillText' && o.args[0] === 'ROUTE')).toBe(true);
-        expect(badGeometry(ops)).toEqual([]);
+        expect(map.__ops.filter(o => o.op === 'fillRect').length).toBeGreaterThanOrEqual(4); // panel + 3 rooms
+        expect(document.getElementById('map-panel').classList.contains('hidden')).toBe(false);
+        expect(badGeometry(map.__ops)).toEqual([]);
+        expect(badGeometry(ctx.__ops)).toEqual([]);
     });
 
     it('the map round-trips a save, and an old file is seeded from the walls it opened', () => {

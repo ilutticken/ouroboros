@@ -1,4 +1,5 @@
 import { RoomGenerator } from './RoomGenerator.js';
+import { LOCKED_ROOMS } from '../content/items.js';
 
 export class WorldManager {
     constructor(canvas, gridSize) {
@@ -130,6 +131,19 @@ export class WorldManager {
         // order fixes which wall opens.
         this._ensureConnectivity();
 
+        // 4) LOCKED DOORS (BUGLOG BL-016). Every door of a LOCKED_ROOMS sector takes a
+        // key instead of a ram. Derived AFTER the connectivity pass, from the doors those
+        // rooms actually ended up with, so the set can never name a door that is not
+        // there. A lock stays locked until its boundary is in brokenWalls — which is
+        // already saved, loaded and wiped by a new game, so there is no second ledger.
+        this.lockedDoors = new Set();
+        for (const key of Object.keys(LOCKED_ROOMS)) {
+            const [x, y] = key.split(',').map(Number);
+            for (const dir of ['up', 'down', 'left', 'right']) {
+                if (this.getWeakPoint(x, y, dir)) this.lockedDoors.add(this.boundaryKey(x, y, dir));
+            }
+        }
+
         this.roomGenerator = new RoomGenerator(gridSize, canvas);
     }
 
@@ -240,6 +254,17 @@ export class WorldManager {
         else if (direction === 'right') toX += 1;
         const b = this.bounds;
         return toX < b.minX || toX > b.maxX || toY < b.minY || toY > b.maxY;
+    }
+
+    // Is the door on this wall still LOCKED (takes a key; ramming does nothing)?
+    isLocked(roomX, roomY, direction) {
+        const key = this.boundaryKey(roomX, roomY, direction);
+        return !!key && this.lockedDoors.has(key) && !this.brokenWalls.has(key);
+    }
+
+    // The boundaries that are still locked, as 'x,y-x,y' keys (the Lock Ledger's list).
+    stillLocked() {
+        return [...this.lockedDoors].filter(k => !this.brokenWalls.has(k));
     }
 
     // Is a wall a ROM-sealed scripted door (bonk-proof; only breakWall opens it)?

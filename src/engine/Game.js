@@ -14,7 +14,8 @@ import { SaveManager } from '../systems/SaveManager.js';
 // handlers moved to npcs.js and the set-pieces to encounters.js.
 import { TWO_BIT, GATE, ARCHITECT, LOST_VERSE, HEUR, HUSH_INTERCEPT, DENNY_REMATCH,
          GATE_OVERRIDE, GATE_FINALE, ROM_DOOR_BONK, PORT0_COMPILING,
-         HYDRATIA_DEATH, INVENTORY_NAMES, UI_MODULES } from '../content/dialogue.js';
+         HYDRATIA_DEATH, INVENTORY_NAMES, UI_MODULES, LOCKED_DOOR } from '../content/dialogue.js';
+import { SOFTWARE } from '../content/items.js';
 import { classifyRoomBeyond } from '../systems/RoomGenerator.js';
 import { EncounterMethods } from './encounters.js';
 import { BootMethods } from './boot.js';
@@ -302,7 +303,6 @@ export class GameEngine {
         this._wallBonking = false; // throttles repeated wall-bonk feedback
         this._tick = 0;            // move-tick counter (Denny slow-tracks on evens)
         this._gearTick = -1;       // last move-tick a gear step landed (one step per tick)
-        this._guided = new Set();  // sectors the Architect has already "guided" you to
         this.moduleLoad = null;    // active install animation ({kind, phase, t, fromX, fromY})
         this.bursts = [];          // short-lived particles from segments shed on a survivable hit
         this.dataMotes = [];       // Cache's spare-data gift: collectible Data seeded in the Hub (stage 2+)
@@ -359,7 +359,7 @@ export class GameEngine {
             cache: (npc) => { this.state.gameState = 'DIALOG'; this.talkToCache(npc); },
             cachehome: (npc) => { this.state.gameState = 'DIALOG'; this.talkToCacheHome(npc); },
             signpost: (npc) => this.npcSign(npc),
-            citizen: (npc) => this.npcSign(npc),
+            citizen: (npc) => this.npcCitizen(npc),
             cadenza: (npc) => this.npcCadenza(npc),
             shop: () => this.openBiteShop(),
             // Act I build-out: the Wilds' discoveries and the Ascent's cast.
@@ -367,6 +367,8 @@ export class GameEngine {
             hush: (npc) => this.npcHush(npc),
             datacache: (npc) => this.npcDataCache(npc),
             uimodule: (npc) => this.npcUiModule(npc),
+            software: (npc) => this.npcSoftware(npc),
+            key: (npc) => this.npcKey(npc),
             lorefrag: (npc) => this.npcSign(npc),
             denny2: (npc) => this.npcDenny2(npc),
             gate3: (npc) => this.npcGateScuffle(npc),
@@ -383,7 +385,7 @@ export class GameEngine {
         };
         // NPC bumps that already carry their own contact sound (a clamp, a scuffle, a
         // pickup beep) skip the generic handshake chirp.
-        this._silentBumps = new Set(['hush', 'datacache', 'gate3', 'gatefinal', 'mapitem', 'lostverse']);
+        this._silentBumps = new Set(['hush', 'datacache', 'gate3', 'gatefinal', 'mapitem', 'lostverse', 'software', 'key']);
         
         // Initialize Input
         this.input.init(this.gridSize, (consumed, e) => {
@@ -923,10 +925,9 @@ export class GameEngine {
         // over from the room-entry transition pause.
         if (this.checkBiteDropOff()) return;
 
-        // HEUR'S INTERCEPT — the mandatory decontamination. Owning Nibble's Glitch Shunt
-        // flags you as an infection vector; the sweeper daemon seals the next open sector
-        // you enter and plays Breakout with your body. The far door (the way you were
-        // heading) opens when you win.
+        // HEUR'S INTERCEPT — the mandatory decontamination. The sweeper daemon seals his
+        // bay around you and plays Breakout with your body. The far door (the way you
+        // were heading) opens when you win.
         if (this._heurInterceptHere(dx, dy)) return;
 
         // An Ascent rematch resolved on the way in: its cast calls after you — and then
@@ -1006,14 +1007,18 @@ export class GameEngine {
 
     // Fire Heur's decontamination when you ENTER THE BAY — a DEDICATED, fixed room the
     // story funnels you through: {5,-1}, the first sector up the north spine on the way
-    // to the Ascent. Only while flagged (you carry the Glitch Shunt) and not yet
-    // decontaminated. Returns true if it took over the transition.
+    // to the Ascent. Every time, until you have been decontaminated. Returns true if it
+    // took over the transition.
     get heurBay() { return { x: 5, y: -1 }; }
     // (dx/dy are the crossing vector — kept in the signature because every other
     // crossBorder hook takes it, and the rematch will need it to orient horizontally.)
     _heurInterceptHere(_dx, _dy) {
         const u = this.state.unlocked;
-        if (!this.state.upgrades.corruptHandler || u.purgeComplete) return false;
+        // NOT gated on Nibble's Glitch Shunt any more (owner, BUGLOG BL-009: "should not
+        // wait for your interaction with 2-Bit's sister"). The decontamination is on the
+        // road north for everyone; buying from her used to be the only way to start it,
+        // which made a black-market detour mandatory for the finale.
+        if (u.purgeComplete) return false;
         const rx = this.worldManager.currentRoomX, ry = this.worldManager.currentRoomY;
         if (rx !== this.heurBay.x || ry !== this.heurBay.y) return false;
         // THE FIRST BAY IS ALWAYS VERTICAL (owner: first encounter vertical, the Act II
@@ -1067,7 +1072,12 @@ export class GameEngine {
         this.npcs.push(new NPC(pos.x, pos.y, this.gridSize, 'shop', [])); // 2-Bit, now a shopkeeper
 
         this.state.gameState = 'DIALOG';
-        this.dialogManager.start(TWO_BIT.dropOff, () => { this.state.gameState = 'PLAYING'; });
+        // ...and with the stall up, he points at the Redline disk lying by the sign: the
+        // software loop, taught once, in the one room where nothing can go wrong.
+        const u = this.state.unlocked;
+        const ask = (!u.softwareAsked && !this.softwareKnown('redline')) ? TWO_BIT.softwareAsk : [];
+        if (ask.length) u.softwareAsked = true;
+        this.dialogManager.start([...TWO_BIT.dropOff, ...ask], () => { this.state.gameState = 'PLAYING'; });
         return true;
     }
 
@@ -1156,15 +1166,19 @@ export class GameEngine {
     }
 
     // The Architect keeps "forbidding" the exact route to the first Safe Zone,
-    // accidentally guiding you East to Localhost. Fires once per main-path sector.
+    // accidentally guiding you East to Localhost. Fires once per main-path sector — ONCE
+    // PER FILE (BUGLOG BL-007/008). The memory was a session Set that every load cleared
+    // "so the one-shots can replay", which meant both logs played again in each sitting,
+    // re-freezing the sim behind a Space-gated line you had already read. What he has
+    // said to you is progress, so it lives in `unlocked` with everything else durable.
     architectGuide() {
         const key = `${this.worldManager.currentRoomX},${this.worldManager.currentRoomY}`;
-        if (this._guided.has(key)) return;
-        const lines = ARCHITECT.guide;
-        if (lines[key]) {
-            this._guided.add(key);
-            this.narrative.printMessage(lines[key]);
-        }
+        const u = this.state.unlocked;
+        if (!ARCHITECT.guide[key]) return;
+        if (!Array.isArray(u.guidedSectors)) u.guidedSectors = [];
+        if (u.guidedSectors.includes(key)) return;
+        u.guidedSectors.push(key);
+        this.narrative.printMessage(ARCHITECT.guide[key]);
     }
 
     // Which body index shows 2-Bit's face: the tail tip. Returns -1 when he
@@ -1350,6 +1364,25 @@ export class GameEngine {
             // either side of it stays lethal.
             this.shiftScreen(dx, dy);
             return { stop: false, shifted: true, dx, dy };
+        }
+        // LOCKED (BUGLOG BL-016): a door that takes a KEY. No gear opens it — a lock you
+        // could ram would make the key a formality — and no gear is punished for trying:
+        // it throws you back like any door you were too slow for. With a key it opens at
+        // a touch, for good (the boundary joins brokenWalls), and you carry on through.
+        if (isWeakPoint && this.worldManager.isLocked(rx, ry, directionStr)) {
+            const u = this.state.unlocked;
+            if ((u.keys || 0) > 0) {
+                u.keys--;
+                this.worldManager.breakWall(rx, ry, directionStr);
+                this.audio.playMaterialize();
+                this.refreshScore();
+                this.shiftScreen(dx, dy);
+                return { stop: false, shifted: true, dx, dy };
+            }
+            // It says what it is once, in the terminal; after that it just refuses.
+            if (!u.lockTold) { u.lockTold = true; this.narrative.printMessage(LOCKED_DOOR); }
+            this.rebound();
+            return { stop: true };
         }
         // ROM-sealed scripted doors (Cache's checkpoint door north out of Cold Storage):
         // a real doorway that ramming can NEVER crack — a harmless bonk, whatever your
@@ -1679,6 +1712,10 @@ export class GameEngine {
         this.updateDenny2Chase(dt);        // the Fall-Through runs on his own clock
         this.updateWorldMotion(dt);        // ...and so does the world (WORLD_STEP ms/cell)
         if (this.heur) this._heurTick(dt); // ...and so does Heur's scan-ping (HEUR_PING_MS)
+        this.updateFinaleWalls(dt);        // ...and Gate's walls at Port 0 (FINALE_MARCH_MS)
+        // (One of those clocks can end the run or open a scene; the worm does not then
+        // also take a step in the same frame.)
+        if (this.state.gameState === 'DEAD' || this.state.gameState === 'DIALOG') return;
 
         this.moveTimer += dt;
 
@@ -1715,7 +1752,7 @@ export class GameEngine {
         // the world faster.
         this.updateDenny2();        // the Fall-Through — lagged DENIED stamps on your trail
         this.updateGate3();         // the Override — one permission rewrite at a time
-        this.updateGateFinal();     // Port 0 — the rigidity funnel
+        this.updateGateFinal();     // Port 0 — Denny's sweep and Gate's shadow (the walls keep their own clock)
 
         // A committed FRESH turn releases the text hold (the facing-axis taps release it
         // via the gear callback). While held, the WORLD keeps its clocks — bosses turn,
@@ -2423,6 +2460,11 @@ export class GameEngine {
         upgrades.push(...Object.keys(N.saves).filter(k => u[k]).map(k => N.saves[k]));
         const modules = Object.keys(N.modules).filter(k => u[k]).map(k => N.modules[k]);
         if ((u.pinShapes || 0) > 1) modules.push(`Pin Shapes x${u.pinShapes}`);
+        // Things you are CARRYING: disks 2-Bit has not fitted yet, and keys.
+        for (const id of (u.softwareFound || [])) {
+            if (SOFTWARE[id] && !this.softwareInstalled(id)) modules.push(`${SOFTWARE[id].name} (disk)`);
+        }
+        if ((u.keys || 0) > 0) modules.push(`Key x${u.keys}`);
         return { upgrades, modules };
     }
 
@@ -2470,6 +2512,7 @@ export class GameEngine {
 
     // `opts.steppedOn`: the head has ALREADY MOVED onto the thing that killed it (a
     // post-move collision), so a survivable hit must back it out — see bounce().
+    // `opts.afterBounce`: run only when the hit was survived, once the body has folded.
     die(cause = 'unknown', opts = {}) {
         // Callers that mean "a wall-grade hit" historically pass 'border'; the death
         // tally, the Architect's gloat and Hydratia's coaching all speak 'wall'.
@@ -2487,6 +2530,9 @@ export class GameEngine {
         // itself knows how to shed from.
         if (this.state.upgrades.crumpleLevel > 0 && this.snake.body.length + this.pendingUnfold > 1) {
             this.bounce(!!opts.steppedOn);
+            // (A hazard that MOVED onto the head — Port 0's walls — has to put it
+            // somewhere afterwards; there is no previous cell to back out to.)
+            if (opts.afterBounce) opts.afterBounce();
             return;
         }
 
@@ -2656,6 +2702,12 @@ export class GameEngine {
         if (this.state.unlocked.ui) {
             const el = document.getElementById('score-value');
             if (el) el.innerText = this.state.score.toString();
+            // Keys ride beside your Data — a word and a number, only while you hold any.
+            const kel = document.getElementById('key-value');
+            if (kel) {
+                const keys = this.state.unlocked.keys || 0;
+                kel.innerText = keys > 0 ? `KEY x${keys}` : '';
+            }
         }
     }
 
@@ -2685,7 +2737,7 @@ export class GameEngine {
     
     draw() {
         this.refreshGearDisplay(); // the ribbon gauge (cheap: writes only on change)
-        this.refreshBossStatus();  // encounter status lives in the bottom ribbon, not on the canvas
+        this.refreshBossStatus();  // encounter status lives in the top ribbon, not on the canvas
         this.state.gear = this.gear;
         this.state.moduleLoad = this.moduleLoad;
         this.state.gearInstall = this.gearInstall; // 2-Bit fitting the gearbox

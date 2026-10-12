@@ -80,10 +80,21 @@ export class StateManager {
             // map derived from it forgot the whole world each time (and hid your Map Pins
             // until you walked back to each pinned room). Where you have been is progress.
             visitedRooms: [],
+            // Sectors whose Architect route log has already printed ('x,y' keys). Durable:
+            // a log he has muttered once is not muttered again on the next load.
+            guidedSectors: [],
             mapPinsTool: false,        // the Pause-Menu annotation tool (mark rooms on your map)
             pinShapes: 0,              // how many pin SHAPES you've unlocked (the tool grants the first)
             modulesFound: [],          // 'x,y' room keys of Wilds UI modules already picked up (no respawn)
-            redline: false,            // gear-meter enhancement: numeric speed-limit readout ({2,2} module)
+            redline: false,            // gear-meter enhancement: greys out gears your mass can't reach (a disk 2-Bit installs)
+            // --- 2-BIT'S SOFTWARE, KEYS AND LOCKS (content/items.js) ----------------------
+            softwareFound: [],         // ids of install disks picked up — 2-Bit can fit these
+            softwareAsked: false,      // his "bring me that disk" has played
+            lockMap: false,            // the Lock Ledger: the route map marks doors that are still locked
+            keys: 0,                   // keys carried (a locked door takes one, and keeps it)
+            keysFound: [],             // 'x,y' rooms whose key has been taken (no respawn)
+            keyTold: false,            // the first key explained itself
+            lockTold: false,           // the first locked door explained itself
             // The CACHE death-screen ARG's bounce extension: a code completed OUTSIDE the
             // Hub (a Crumple bounce in the Wilds) latches here; the next Hub entry consumes
             // it and summons her.
@@ -112,6 +123,7 @@ export class StateManager {
             // and New Game (the merge can't clear what it doesn't know about) and then gets
             // baked into the next save. tests/Sprint2.test.js has a grep-guard for this.
             heurMet: false,            // Heur's full intercept has played (re-entry = "Encore.")
+            heurDeletionTold: false,   // his Deletion Protocol has been explained once (then the ribbon carries it)
             nibbleIdle: 0              // how many of Nibble's rotating idle lines you've heard
         };
         this.upgrades = {

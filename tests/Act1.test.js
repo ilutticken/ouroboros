@@ -1732,6 +1732,7 @@ describe('Port 0 — the rigidity funnel and the reboot', () => {
         game.snake.body = [{ x: 200, y: 200 }];
 
         for (let i = 0; i < 40; i++) { game._tick++; game.updateGateFinal(); }
+        for (let i = 0; i < 8; i++) game._finaleWallBeat();           // (the walls keep their own clock)
         expect(game._finale.rows.length).toBeGreaterThan(0);          // walls exist
         const cols = game._cols;
         for (const w of game._finale.rows) {
@@ -1779,8 +1780,8 @@ describe('Port 0 — the rigidity funnel and the reboot', () => {
         const game = finaleGame();
         game.npcs = [new NPC(200, 40, 20, 'gatefinal', []), new NPC(200, 340, 20, 'dennyfinal', [])];
         game.glitches = []; game.obstacles = []; game.stamps = [];
-        game.snake.body = [{ x: 200, y: 200 }];
-        for (let i = 0; i < 40; i++) { game._tick++; game.updateGateFinal(); }
+        game.snake.body = [{ x: 200, y: 340 }];
+        for (let i = 0; i < 8; i++) game._finaleWallBeat();
         const cell = game._finaleWallCells()[0];
         game.snake.body = [{ x: cell.x, y: cell.y }];
         expect(game._finaleCollide()).toBe(true);
@@ -1869,16 +1870,16 @@ describe('Port 0 — the rigidity funnel and the reboot', () => {
     // eleven, because the move-tick resolves walls before bumps. The "reaching Gate"
     // tests above call npcGateFinal directly, so that ordering was never exercised.
 
-    it('a freshly extruded wall is an OUTLINE first — it blocks nothing for one full interval', () => {
+    it('a freshly extruded wall is an OUTLINE first — it blocks nothing until it has left his door', () => {
         const game = finaleGame();
         const gate = new NPC(200, 40, 20, 'gatefinal', []);
         game.npcs = [gate, new NPC(200, 340, 20, 'dennyfinal', [])];
         game.glitches = [];
         game.snake.body = [{ x: 60, y: 300 }];
-        for (let t = 0; t < 60 && !(game._finale && game._finale.rows.length); t++) { game._tick++; game.updateGateFinal(); }
+        game._finaleWallBeat();                                          // the first beat extrudes one
         const wall = game._finale.rows[0];
 
-        expect(wall.forming).toBe(game.FINALE_WALL_TICKS);              // born forming...
+        expect(wall.forming).toBe(game.FINALE_FORM_BEATS);               // born forming...
         expect(game._finaleWallCells().length).toBe(0);                  // ...so nothing is solid
         expect(game._finaleWallCells(true).length).toBeGreaterThan(0);   // but it is DRAWN: the telegraph
         const cell = game._finaleWallCells(true)[0];
@@ -1886,10 +1887,11 @@ describe('Port 0 — the rigidity funnel and the reboot', () => {
         expect(game._finaleCollide()).toBe(false);
         expect(game.state.gameState).toBe('PLAYING');
 
-        for (let i = 0; i < game.FINALE_WALL_TICKS; i++) { game._tick++; game.updateGateFinal(); }
-        expect(wall.forming).toBe(0);                                    // one interval later it sets
+        game.snake.body = [{ x: 60, y: 300 }];
+        for (let i = 0; i < game.FINALE_FORM_BEATS; i++) game._finaleWallBeat();
+        expect(wall.forming).toBe(0);                                    // it sets...
         expect(game._finaleWallCells().length).toBeGreaterThan(0);
-        expect(wall.r * 20).toBeGreaterThan(gate.y);                     // ...and it has left his row
+        expect(wall.r * 20).toBe(gate.y + game.FINALE_FORM_BEATS * 20);  // ...that many rows clear of him
     });
 
     it("no SOLID wall ever shares Gate's row, and his own cell is never wall", () => {
@@ -1897,10 +1899,10 @@ describe('Port 0 — the rigidity funnel and the reboot', () => {
         const gate = new NPC(200, 40, 20, 'gatefinal', []);
         game.npcs = [gate, new NPC(200, 340, 20, 'dennyfinal', [])];
         game.glitches = [];
-        game.snake.body = [{ x: 60, y: 300 }];
+        game.snake.body = [{ x: 60, y: 360 }]; // the last row: walls dissolve before it (they are solid now)
         for (let t = 0; t < 400; t++) {
-            game._tick++; game.updateGateFinal();
-            expect(game._finaleWallCells().some(c => c.y === gate.y), `tick ${t}`).toBe(false);
+            game._tick++; game.updateGateFinal(); game._finaleWallBeat();
+            expect(game._finaleWallCells().some(c => c.y === gate.y), `beat ${t}`).toBe(false);
         }
         // The guarantee that survives someone retuning the constants: even a solid wall
         // placed ON his row by hand leaves the cell that ends the fight open.
@@ -2040,7 +2042,7 @@ describe('A Crumple bounce backs out of every post-move hazard', () => {
         const game = newGame();
         stage(game, 5, -5);
         game.npcs = [new NPC(200, 40, 20, 'gatefinal', [])];
-        game._finale = { rows: [{ r: 1, holes: [15] }], t: 0, spawn: 0 };
+        game._finale = { rows: [{ r: 1, holes: [15] }], ms: -5000, beat: 0 }; // (held: this is the head stepping IN)
         longWorm(game);
         step(game, { x: 0, y: -20 });
         expectCleanBounce(game);

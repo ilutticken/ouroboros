@@ -9,7 +9,8 @@
 //     across a session (the durable `unlocked` set; never score)
 
 import { StateManager } from '../state/StateManager.js';
-import { CACHE, CADENZA_TITLE, CACHE_CHECKPOINT, HYDRATIA_CATCH } from '../content/dialogue.js';
+import { ARCHITECT, CACHE, CADENZA_TITLE, CACHE_CHECKPOINT, HYDRATIA_CATCH } from '../content/dialogue.js';
+import { SOFTWARE } from '../content/items.js';
 
 export const BootMethods = {
 
@@ -372,7 +373,7 @@ export const BootMethods = {
         this.input.reset();
         this.gear = 0; this.speed = this.baseSpeed; this.moveTimer = 0; this.pendingUnfold = 0;
         this.moduleLoad = null; this.bursts = []; this.dataMotes = [];
-        this.onUnpauseCallback = null; this._guided = new Set(); this._tick = 0;
+        this.onUnpauseCallback = null; this._tick = 0;
         this._wallBonking = false; this._beaconTimer = 0; this._saveFlash = 0;
         this.resetBattleTransients(); // ONE shared list (die/applySave/here) — never inline it again
         this._diedSinceCheckpoint = false;
@@ -419,7 +420,10 @@ export const BootMethods = {
             v: 1,
             // (visitedRooms is copied, not shared: it grows on every crossing, and a
             // snapshot that aliased the live array would keep changing after the save.)
-            unlocked: { ...this.state.unlocked, visitedRooms: [...(this.state.unlocked.visitedRooms || [])] },
+            unlocked: { ...this.state.unlocked, visitedRooms: [...(this.state.unlocked.visitedRooms || [])],
+                        guidedSectors: [...(this.state.unlocked.guidedSectors || [])],
+                        softwareFound: [...(this.state.unlocked.softwareFound || [])],
+                        keysFound: [...(this.state.unlocked.keysFound || [])] },
             upgrades: { ...this.state.upgrades },
             biteTopicsHeard: this.state.biteTopicsHeard,
             deathCode: this.deathCode,
@@ -447,6 +451,14 @@ export const BootMethods = {
         // collected that room ('2,2' in modulesFound) gets the replacement grant — the
         // room stays suppressed, so without this the module would be unobtainable.
         if ((this.state.unlocked.modulesFound || []).includes('2,2')) this.state.unlocked.redline = true;
+        // SOFTWARE MIGRATION (BL-014): anything this file already had FITTED counts as
+        // found — its disk must not also be lying out in the Wilds, and his shelf must
+        // not ask for it. (Also un-aliases the two arrays from the save object.)
+        const u0 = this.state.unlocked;
+        const disks = new Set(Array.isArray(u0.softwareFound) ? u0.softwareFound : []);
+        for (const id of Object.keys(SOFTWARE)) if (this.softwareInstalled(id)) disks.add(id);
+        u0.softwareFound = [...disks];
+        u0.keysFound = [...(Array.isArray(u0.keysFound) ? u0.keysFound : [])];
         this.state.biteTopicsHeard = d.biteTopicsHeard || 0;
         this.deathCode = d.deathCode || '';
         this.mapPins = d.mapPins ? { ...d.mapPins } : {};
@@ -474,11 +486,15 @@ export const BootMethods = {
         this.state.unlocked.visitedRooms = [...visited];
         // A load starts a fresh run in the Hub with the restored progress. Wipe cached
         // rooms so they regenerate from the restored flags, and clear the previous run's
-        // Scanner reveals and Architect-guidance memory so their one-shots can replay.
+        // Scanner reveals. (The Architect's route logs are NOT replayed: guidedSectors is
+        // durable. A file from before it existed is seeded from where you have been, so
+        // an old save does not get both logs one more time.)
         this.worldManager.rooms = {};
         this.worldManager.scannerReveals = {};
         this.worldManager.scannerBeyond = {};
-        this._guided = new Set();
+        this.state.unlocked.guidedSectors = (d.unlocked && Array.isArray(d.unlocked.guidedSectors))
+            ? [...d.unlocked.guidedSectors]
+            : [...visited].filter(k => ARCHITECT.guide[k]);
         this.worldManager.currentRoomX = 0;
         this.worldManager.currentRoomY = 0;
         this._markVisited();

@@ -7,6 +7,8 @@
 // one bump then stops the tick.
 
 import { NPC } from '../entities/NPC.js';
+import { SOFTWARE, RESIDENT_CLUES } from '../content/items.js';
+import { SOFTWARE_LINES, SOFTWARE_CLUES, KEY_LINES } from '../content/dialogue.js';
 import { TWO_BIT, GATE, DENNY, CACHE, CADENZA_ENCORE, CADENZA_SCENE, NIBBLE, CACHE_CHECKPOINT, UI_MODULES, QUANTCY, REFUGEE_ATTACH, REFUGEE_BUSY, INTAKE, LOCALHOST_CITIZENS, HYDRATIA_STALL } from '../content/dialogue.js';
 
 export const NpcMethods = {
@@ -20,11 +22,20 @@ export const NpcMethods = {
             this.state.gameState = 'SHOP';
             this.shopManager.open('bite', () => { this.state.gameState = 'PLAYING'; });
         };
+        // THE SOFTWARE ASK (BUGLOG BL-014 — "2-Bit will ask you to bring it to him"): while
+        // the Redline disk is still lying in town he points at it, once. Normally that is
+        // the tail of his drop-off scene (checkBiteDropOff); this is the catch-up for a
+        // file that was already past it. It rides AFTER the visit's gossip, never instead
+        // of it — the gossip order is load-bearing (the Cache lead has to be first).
+        const u = this.state.unlocked;
+        const ask = (!u.softwareAsked && !this.softwareKnown('redline')) ? TWO_BIT.softwareAsk : [];
+        if (ask.length) u.softwareAsked = true;
         const heard = this.state.biteTopicsHeard || 0;
-        if (heard < this.biteTopics.length) {
-            this.state.biteTopicsHeard = heard + 1;
+        const topic = heard < this.biteTopics.length ? this.biteTopics[heard] : [];
+        if (topic.length) this.state.biteTopicsHeard = heard + 1;
+        if (topic.length || ask.length) {
             this.state.gameState = 'DIALOG';
-            this.dialogManager.start(this.biteTopics[heard], openShop);
+            this.dialogManager.start([...topic, ...ask], openShop);
         } else {
             openShop();
         }
@@ -446,6 +457,66 @@ export const NpcMethods = {
         this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
     },
 
+    // --- INSTALL DISKS, KEYS, AND WHAT THE RESIDENTS KNOW (content/items.js) -----------
+    // Is this piece of software already fitted?
+    softwareInstalled(id) {
+        const up = this.state.upgrades, u = this.state.unlocked;
+        if (id === 'redline') return !!u.redline;
+        if (id === 'lockMap') return !!u.lockMap;
+        if (id === 'crumple') return up.crumpleLevel > 0;
+        return !!up[id];
+    },
+    // ...or at least in hand (picked up, or fitted under the old rules)?
+    softwareKnown(id) {
+        return (this.state.unlocked.softwareFound || []).includes(id) || this.softwareInstalled(id);
+    },
+
+    // AN INSTALL DISK on the floor. Picking it up is durable and mass-neutral, like any
+    // found module — but it does nothing until 2-Bit has fitted it (ShopManager).
+    npcSoftware(npc) {
+        const u = this.state.unlocked;
+        const def = SOFTWARE[npc.soft];
+        this.npcs = this.npcs.filter(n => n !== npc);
+        if (!def) return;
+        if (!Array.isArray(u.softwareFound)) u.softwareFound = [];
+        if (!u.softwareFound.includes(npc.soft)) u.softwareFound.push(npc.soft);
+        this.audio.playMaterialize();
+        this.state.gameState = 'DIALOG';
+        const lines = SOFTWARE_LINES.pickup.map(l => l.replace('{NAME}', def.name.toUpperCase()));
+        this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
+    },
+
+    // A KEY. Durable, counted, and gone from its room for good. Only the first one
+    // stops to explain itself; after that a key is a beep and a number on the ribbon.
+    npcKey(npc) {
+        const u = this.state.unlocked;
+        const key = npc.roomKey || `${this.worldManager.currentRoomX},${this.worldManager.currentRoomY}`;
+        this.npcs = this.npcs.filter(n => n !== npc);
+        if (!Array.isArray(u.keysFound)) u.keysFound = [];
+        if (u.keysFound.includes(key)) return;
+        u.keysFound.push(key);
+        u.keys = (u.keys || 0) + 1;
+        this.audio.playBeep();
+        this.refreshScore();
+        if (u.keyTold) return;
+        u.keyTold = true;
+        this.state.gameState = 'DIALOG';
+        this.dialogManager.start(KEY_LINES.pickup, () => { this.state.gameState = 'PLAYING'; });
+    },
+
+    // A resident of Localhost: their own line, then the one disk they know about — where
+    // it is, or (once you have it) what they think of that. Wilds citizens carry no clue.
+    npcCitizen(npc) {
+        this.state.gameState = 'DIALOG';
+        const lines = [...(npc.dialog || []), ...this._residentClue(npc.clue)];
+        this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
+    },
+    _residentClue(id) {
+        const c = id && SOFTWARE_CLUES[id];
+        if (!c) return [];
+        return this.softwareKnown(id) ? c.found : c.clue;
+    },
+
     // Map Pins: cycle the CURRENT room's annotation through {none, shape0..shapeN-1}.
     // Called from the Pause menu ([M]) once the annotation tool is found. Persisted.
     cycleMapPin() {
@@ -525,13 +596,19 @@ export const NpcMethods = {
             if (u.hydratiaFound && !u.mineInsistDone) { u.mineInsistDone = true; lines.push(...INTAKE.mineInsistHydratia); }
         } else {
             u.refugeesFreed = (u.refugeesFreed || 0) + 1;
-            lines = INTAKE.free;
+            // WHAT THEY KNOW (BUGLOG BL-014): each resident you free knows where one
+            // install disk is. They say so as they settle in — the reward for the rescue
+            // lands on the rescue — and again whenever you bump them.
+            const clue = RESIDENT_CLUES[(u.refugeesFreed - 1) % RESIDENT_CLUES.length];
+            lines = [...INTAKE.free, ...this._residentClue(clue)];
             // They settle in NOW (a validated free cell; the room's canonical regeneration
             // seats them at their proper home from the refugeesFreed count on later runs).
             const voices = [LOCALHOST_CITIZENS.newFace, LOCALHOST_CITIZENS.cadenzaHint, LOCALHOST_CITIZENS.nibbleHint,
                             LOCALHOST_CITIZENS.cacheClue1, LOCALHOST_CITIZENS.cacheClue2];
             const pos = this.worldManager.roomGenerator.spawnValidApple(this.obstacles || [], this.glitches || [], this.npcs || [], [...this.snake.body, ...(this.dataMotes || [])]);
-            this.npcs.push(new NPC(pos.x, pos.y, this.gridSize, 'citizen', voices[(u.refugeesFreed - 1) % voices.length]));
+            const citizen = new NPC(pos.x, pos.y, this.gridSize, 'citizen', voices[(u.refugeesFreed - 1) % voices.length]);
+            citizen.clue = clue;
+            this.npcs.push(citizen);
         }
         this.audio.playMaterialize();
         this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });

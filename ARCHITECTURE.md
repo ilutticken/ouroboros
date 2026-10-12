@@ -74,7 +74,7 @@ index.html (47)  →  src/main.js (47)  →  GameEngine
       ├── systems/   WorldManager 458 · RoomGenerator 446 · ShopManager 236
       │              SaveManager 268 · NarrativeManager 230 · DialogManager 62
       ├── state/     StateManager.js 143
-      ├── content/   dialogue.js 834 · music.js 57
+      ├── content/   dialogue.js · items.js · music.js
       └── entities/  Snake.js 74 · NPC.js 13 · Glitch.js 7
 ```
 
@@ -106,11 +106,15 @@ for its layer** (object-literal syntax — comma-separated).
   master → duck → limiter bus, plus a three-layer lookahead-scheduled soundtrack.
 - **[dialogue.js](src/content/dialogue.js)** — all 38 content blocks, centralized so a writing pass
   never touches logic.
+- **[items.js](src/content/items.js)** — where the install disks, keys and locked rooms are. Data
+  only; `WorldManager` derives the locked doors from it and `Round6.test.js` walks the real door graph
+  to prove every one of them is reachable.
 - **Entities** are near-empty data bags; all behaviour lives in the engine. `NPC` in particular grows
   an ad-hoc runtime surface (`leaving`, `dormant`, `stunMs`, `grant`, `bx`/`by`, …).
 
-**The DOM is deliberately tiny:** three ribbons and a canvas. Top ribbon = Data + gear gauge; bottom
-ribbon = the Architect's terminal + boss status; everything else is painted.
+**The DOM is deliberately tiny:** two ribbons and a canvas. Top ribbon = Data (and keys) · boss
+status · gear gauge; bottom ribbon = the route map (its own small canvas) + the Architect's terminal;
+everything else is painted.
 
 ---
 
@@ -352,6 +356,7 @@ technique that boundary needs:
 | `DiegeticAudio.test.js` | The largest file — audio vocabulary, saves, questlines, accessibility, economy |
 | `Act1.test.js` | The wall ring, the coil, Motion Carried, HUSH, Nibble, Heur, the Ascent, Port 0 |
 | `Sprint2.test.js` | The release latch, the canon retcon, the ARG window, Scanner pockets, the economy, Hydratia |
+| `Round6.test.js` | Playtest round 6, by BUGLOG id: the route logs, Heur's rework, Port 0's walls, install disks, the ribbon map, keys and locks — and the **door-graph walk** that proves every disk and key is reachable |
 | `Smoke.test.js` | **Boot + draw**: drives `update()`+`draw()` through every state so a draw-path typo can't ship green |
 | `Input.test.js` | The **keydown listener manifest** + `InputHandler` directly (steering, gear taps, the consumed-Space contract) + the **real-key regressions** — what only exists on the path an actual keypress takes (the text hold, the death-screen continue, held keys) |
 | `Audio.test.js` | The **real `AudioEngine`** against a recording fake `AudioContext` — bus topology, the pre-gesture contract, a11y, the wub throttle |
@@ -378,8 +383,8 @@ exactly what CI runs ([.github/workflows/ci.yml](.github/workflows/ci.yml)) on N
   files to CRLF without changing a character of content.
 - ~~`package.json` `"main"` points at a nonexistent `index.js`~~ — **removed.**
 - ~~§2.6 gap: the PAUSED overlay's body text is 12px~~ — **closed.** Every line on that overlay is
-  ≥16px, and `Render.test.js` pins the floor on START, PAUSED and DEAD. (The route map's own 6–7px room
-  labels stay exempt: a diagram, not prose.) The dialog box's prompt was the other 12px line and is
+  ≥16px, and `Render.test.js` pins the floor on START, PAUSED and DEAD. (The route map used to be exempt
+  for its 6–7px labels; it has no type on it at all now — its label is DOM, in the ribbon.) The dialog box's prompt was the other 12px line and is
   16px now; `Sprint2.test.js` reads the stylesheet for it, because no canvas test can see the DOM.
 - The **`P` dev cheat** (+10 Data) ships until release — one block to delete, marked in code. *(Held
   deliberately: it's how the owner fast-forwards a playtest run.)*
@@ -406,7 +411,7 @@ playtest that motivated a fix.
 ```bash
 npm start      # npx serve -p 8080 .   → http://localhost:8080
 npm test       # vitest, watch mode
-npm run check  # lint + tests — what CI runs (~530 tests, ~2s)
+npm run check  # lint + tests — what CI runs (~570 tests, ~2s)
 npm run lint   # eslint . (add :fix to auto-fix)
 ```
 

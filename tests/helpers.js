@@ -15,19 +15,21 @@ export function mountDom({ clearStorage = true } = {}) {
     document.body.innerHTML = `
         <div id="cabinet">
             <div id="ui-layer" class="hidden">
-                <div id="score-display">Data: <span id="score-value">0</span></div>
+                <div id="score-display">Data: <span id="score-value">0</span><span id="key-value"></span></div>
                 <div id="gear-display" class="hidden"></div>
+                <div id="boss-status" class="hidden"></div>
             </div>
             <div id="game-wrapper">
                 <div id="shop-overlay" class="hidden">
                     <h2 id="shop-title"></h2>
+                    <div id="shop-note" class="hidden"></div>
                     <div class="shop-items" id="shop-items"></div>
                     <button id="btn-close-shop">Leave</button>
                 </div>
             </div>
             <div id="ui-layer-bottom" class="hidden">
+                <div id="map-panel" class="hidden"><div id="map-label">ROUTE</div><canvas id="map-canvas" width="100" height="100"></canvas></div>
                 <div id="narrative-terminal"></div>
-                <div id="boss-status" class="hidden"></div>
             </div>
         </div>
     `;

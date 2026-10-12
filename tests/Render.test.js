@@ -94,7 +94,8 @@ describe('Renderer — frame invariants', () => {
             g2.npcs = [new NPC(200, 40, 20, 'gatefinal', []), new NPC(200, 340, 20, 'dennyfinal', [])];
             const c2 = recordingCtx();
             g2.renderer.ctx = c2;
-            for (let i = 0; i < 40; i++) { g2._tick++; g2.updateGateFinal(); g2.draw(); }
+            g2.snake.body = [{ x: 60, y: 360 }];
+            for (let i = 0; i < 40; i++) { g2._tick++; g2.updateGateFinal(); g2._finaleWallBeat(); g2.draw(); }
             expect(count(c2.__ops, 'save')).toBe(count(c2.__ops, 'restore'));
         });
     });
@@ -156,7 +157,8 @@ describe('Renderer — frame invariants', () => {
             g2.npcs = [new NPC(200, 40, 20, 'gatefinal', []), new NPC(200, 340, 20, 'dennyfinal', [])];
             const c2 = recordingCtx();
             g2.renderer.ctx = c2;
-            for (let i = 0; i < 40; i++) { g2._tick++; g2.updateGateFinal(); g2.draw(); }
+            g2.snake.body = [{ x: 60, y: 360 }];
+            for (let i = 0; i < 40; i++) { g2._tick++; g2.updateGateFinal(); g2._finaleWallBeat(); g2.draw(); }
             expect(badGeometry(c2.__ops), 'Port 0').toEqual([]);
 
             const g3 = bootGame();

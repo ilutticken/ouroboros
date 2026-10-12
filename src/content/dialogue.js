@@ -230,6 +230,14 @@ export const TWO_BIT = {
         "2-Bit: Now that I'm a free agent, I'm gonna start grift— ...*selling* things. Legitimately. Mostly.",
         "2-Bit: Bump into me whenever you want to shop."
     ],
+    // THE SOFTWARE ASK (BUGLOG BL-014) — once, at his stall, while the Redline disk is
+    // still lying in Localhost. It teaches the whole loop where it is safe: he fits
+    // software, he does not stock it. (DRAFT.)
+    softwareAsk: [
+        "2-Bit: See that disk by the sign? That's a Redline. Bring it here and I'll fit it to your gauge.",
+        "2-Bit: The disk's free. It's on the floor. The FITTING costs — I've got overheads now. I've got a stall.",
+        "2-Bit: Same deal for the rest of my shelf. I've got the hands, the Wilds have the software."
+    ],
     // He chimes in when Denny drops his map.
     dennyMapChime: [
         "2-Bit: Ohh — a Topology Map! Grab it — drive right over it."
@@ -378,6 +386,11 @@ export const HEUR = {
         "???: Encore.",
         "SYSTEM: DECONTAMINATION BAY — BEGIN SEALING FORWARD EGRESS"
     ],
+    // THE DELETION PROTOCOL — a scan that reaches the far wall unblocked writes a new
+    // signature block onto the field. `deletion` is the terminal line (once per file);
+    // `deletionNotice` is the ribbon's two-second flash every time after. (DRAFT.)
+    deletion: "SYSTEM: DELETION PROTOCOL — A SCAN REACHED THE BARRIER UNBLOCKED. ONE SIGNATURE IS WRITTEN TO THE FIELD FOR EACH.",
+    deletionNotice: "DELETION PROTOCOL — +1 SIGNATURE",
     win: [
         "???: Victime de mon propre piège.",
         "???: Au bout du compte,",
@@ -720,6 +733,50 @@ export const INTAKE = {
     mineEmpty: ["THE DATA MINE: a lift, a ledger, a hum."]
 };
 
+// INSTALL DISKS, KEYS AND LOCKS (content/items.js says where they are). ALL DRAFT.
+// {NAME} is filled in by the engine (npcs.npcSoftware) from SOFTWARE[id].name.
+export const SOFTWARE_LINES = {
+    pickup: [
+        "An install disk, still in its sleeve. {NAME}.",
+        "SYSTEM: Software found — {NAME}. 2-Bit fits software at his stall in Localhost."
+    ],
+};
+// What the people you bring home know. One disk each (RESIDENT_CLUES, in the order they
+// are freed): `clue` while it is still out there, `found` once you have it. Each names
+// the sector in brackets — the Architect's own notation — and a way to find it without
+// the readout. Said as the last line of their welcome, and again whenever you bump them.
+export const SOFTWARE_CLUES = {
+    crumple: {
+        clue: ["Citizen: I hid one sector east of town and one south. Sector [6,1]. There's a disk on the floor there — CRUMPLE BUFFER. I didn't touch it. I don't touch things."],
+        found: ["Citizen: You took the disk out of my hiding place. Good. It was the only thing in there that wasn't me."]
+    },
+    scanner: {
+        clue: ["Citizen: Next door to the singer, east side — Sector [9,3] — somebody dropped a TOPOLOGY SCANNER. She complains about the clutter between verses."],
+        found: ["Citizen: The Scanner's gone from next door to her? She'll find something else to complain about. She's a professional."]
+    },
+    pivot: {
+        clue: ["Citizen: Where Gate made his arrest, go north twice. Sector [3,-2], a dead end. There's a PIVOT OVERRIDE in it. I walked in, saw it, and had to back all the way out."],
+        found: ["Citizen: You've got the Pivot. So you can turn round in a dead end now. I'm not bitter. I backed out the whole way."]
+    },
+    dataCompression: {
+        clue: ["Citizen: The bank out east has a back room. Sector [8,-2]. DATA COMPRESSION, still in the wrapper. Quantcy says it isn't his. He says that about a lot of things."],
+        found: ["Citizen: You found what was behind the bank. Did he charge you for looking? He charged me for looking."]
+    },
+    reinforcedSegments: {
+        clue: ["Citizen: Far east, two rows north of this one — Sector [10,-2], just before the wall turns red. REINFORCED SEGMENTS. I'd have worn it out myself, but I haven't got segments."],
+        found: ["Citizen: You're wearing the Reinforced Segments. I can tell. You've stopped flinching."]
+    },
+};
+export const KEY_LINES = {
+    // The first key only; after that a key is a beep and a number.
+    pickup: [
+        "A key. Old format — it fits doors, not ports.",
+        "SYSTEM: Key acquired. A locked door takes one key, and keeps it."
+    ],
+};
+// A locked door met without a key (terminal, once per file; after that it just refuses).
+export const LOCKED_DOOR = "SYSTEM: LOCKED. This door does not break — it takes a key.";
+
 // Display names for the Pause-Menu inventory (Zelda-style: what you own, listed by its
 // player-facing name — game convention, no 'kept/retained' framing).
 export const INVENTORY_NAMES = {
@@ -744,6 +801,7 @@ export const INVENTORY_NAMES = {
         saveFunction: 'Save Function',
         gearMeter: 'Gear Gauge',
         redline: 'Redline',
+        lockMap: 'Lock Ledger',
         coordReadout: 'Sector Readout',
         mapPinsTool: 'Map Pins',
     },

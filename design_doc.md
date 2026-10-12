@@ -333,7 +333,7 @@ A janitorial antivirus daemon — a mop with a warrant — that self-deploys the
 - **Gate's Permission Override (Firewall-Boss escalation)** — Gate stops chasing walls and starts rewriting permissions: sealing weak points, toggling borders, reversing controls, holding exactly ONE override at a time (his rigidity). The first in-world instance of an authority rewriting the rules of Snake — a lawful rehearsal of the Kernel's Beat-19 rule-rewriting.
 - **Cold Storage Checkpoint / mandatory ROM-Save gate** — the point-of-no-return system. A one-way door Cache opens only once a save is committed, because the reboot beyond flushes volatile memory and Hydratia can't follow through a breach. The committed save doubles as the finale's respawn — Save reframed from convenience to a survival resource. *(Build note: today's save restores durable progress only and respawns you at the Hub; putting you back at Cache's door instead is a small new checkpoint feature to add when this is built.)*
 - **Firewall-Boss finale exploit (rigidity-funnel)** — the escalated Beat-8 kill: a tracker that now avoids Glitches is forced onto one by draping your body over every legal non-Glitch escape cell until its own mandated position leaves only the corrupted step. Body-as-obstacle + gears + weak-point breaches + pause-override at once. NO self-bite, NO encircle.
-- **Body-Breakout / Decontamination (Heur) — IN-ROOM (as built v2).** After Beat 6, owning the Glitch Shunt flags you; the next open Wilds sector SEALS (`crossBorder` bonks all walls while `this.heur` is set) and you play Breakout with your **real snake body** — no modal state, no paddle abstraction. Heur's scan-ping (`_heurTick` each move-tick, orientation-agnostic) reflects off walls/bricks/body, PASSES the goal wall (5 passes → non-lethal reseal), and the head-read docks `min(2, len−floor)` segments + coupled Data. Break the signature database (Heur's own brick unbreakable until last) → `openScriptedDoor` opens the far door (the way you were heading), `purgeComplete`. The Bay is mobile (`bayRoom` remembers it for an Act-2 rematch). No soft-lock: the far door is force-created even on a hash-solid wall; the fight is non-lethal (only self-collision, the player's own error, can kill). **NO self-bite** (the head is endangered by the ping, never by the player).
+- **Body-Breakout / Decontamination (Heur) — IN-ROOM (as built v2; trigger, block size and the Deletion Protocol changed in playtest round 6, §9).** After Beat 6, owning the Glitch Shunt flags you; the next open Wilds sector SEALS (`crossBorder` bonks all walls while `this.heur` is set) and you play Breakout with your **real snake body** — no modal state, no paddle abstraction. Heur's scan-ping (`_heurTick` each move-tick, orientation-agnostic) reflects off walls/bricks/body, PASSES the goal wall (5 passes → non-lethal reseal), and the head-read docks `min(2, len−floor)` segments + coupled Data. Break the signature database (Heur's own brick unbreakable until last) → `openScriptedDoor` opens the far door (the way you were heading), `purgeComplete`. The Bay is mobile (`bayRoom` remembers it for an Act-2 rematch). No soft-lock: the far door is force-created even on a hash-solid wall; the fight is non-lethal (only self-collision, the player's own error, can kill). **NO self-bite** (the head is endangered by the ping, never by the player).
 
 *The Music Layer System realizes the §2 audio-evolution ladder (square-wave beeps → arpeggiated bassline → full multi-layered chiptune symphony) as a chain of in-world power-ons rather than free aesthetic bonuses — and every layer is owned in-world by **Cadenza**. The soundtrack exists because, in a derelict sound-test room, the player chose to hold an old diva's note.*
 
@@ -415,7 +415,7 @@ As the game's mechanics evolve, it's important to document key implementation de
 
 ### Visual Fidelity (the era question)
 - We're at the **8-bit** rung of the §2 aesthetic ladder (monochrome-neon squares). First step away from "everything is a dot": `Renderer.drawNpcFeatures` gives the **packets** faces (2-Bit and NPCs get eyes; Gate a firewall visor; the map-item a grid; the signpost a "!"; citizens their own colour). The **worm's head has no eyes** — it isn't a packet. The 16-bit / 32-bit era upgrades (Beats 8 & 16) then layer on palette depth, detail, and lighting — the sprite hooks live in one place (`drawNpcFeatures`) so they can grow per era.
-- **Minimap legibility:** Safe Zones (Localhost `[5,0]`) draw as a bigger **gold** node vs the teal Wilds rooms, and the current room always gets a white ring (`Renderer.drawMinimap`).
+- **Minimap legibility:** Safe Zones (Localhost `[5,0]`) draw as a bigger **gold** node vs the teal Wilds rooms, and the current room always gets a white ring (`Renderer.drawMinimap`). *(Round 6: the map is its own canvas in the bottom ribbon now, not a corner of the board.)*
 
 ### 2-Bit's Drop-Off, His Localhost Shop, & the Act I Hooks
 - On first reaching **Localhost**, 2-Bit hops off your tail to set up shop (`Game.checkBiteDropOff`, fired from `shiftScreen`; guarded by `biteDroppedOff`). He detaches physically (a tail segment is popped; `hasBiteSegment` = `tailRider && !biteDroppedOff` now gates the tail render, `die()` reset, and every `shrink`), but the **drive/gear module stays yours** (`tailRider` remains true). He delivers the grift gag ("I'm gonna start grift— ...*selling* things") and becomes a stationary `'shop'` NPC.
@@ -850,6 +850,124 @@ scripts already solve this their own way — `2-Bit: (in your memory)` — and a
   has rounds. The death hints are also **one line, 60 glyphs or fewer**: the overlay draws
   them centred at 16px on a 1000px board, and 13 of the old 22 ran off both edges. A test
   holds the length.
+
+### Playtest round 6 (IMPLEMENTED, owner-directed 2026-10-12) — two fights, and reasons to explore
+The ledger for this round is `BUGLOG.md` (BL-007…016). Three bug fixes, two boss reworks
+and three features; what follows is the reasoning that outlives them. **Where this section
+disagrees with an earlier one, this one is current** — most visibly: Heur no longer waits
+for Nibble, 2-Bit no longer stocks what he sells, and the route map is no longer on the
+board.
+
+**The Architect's route logs are per FILE.** `_guided` was a session `Set` that every load
+cleared "so the one-shots can replay" — so `{3,0}` and Localhost both re-printed their log
+(and re-froze the sim behind a Space-gated line) in every sitting. It is
+`unlocked.guidedSectors` now, the round-4 rule again: what he has said to you is progress.
+A file from before the change is seeded from where it has been.
+
+**Heur waits for nobody.** His intercept keyed on owning Nibble's Glitch Shunt, which made
+a black-market purchase the only way to start a fight the finale requires. It now fires
+the first time anyone enters the Bay `{5,-1}`. Two lines of writing still describe the old
+world and are **yours to revisit**: `NIBBLE.buy` warns that the Shunt is what flags you,
+and Cache's `needPurge` refusal only fires for a Shunt carrier — a clean, un-purged player
+who reaches her by the x=4 bypass gets the calm chat and no pointer north.
+
+**Heur's fight, reworked.**
+- *Blocks are 4×4 cells* (`HEUR_BLOCK`), in one band: three, Heur, three across the 50-cell
+  bay, with a two-cell lane between each (`HEUR_GAP`). They were forty-six single cells for
+  a ball that moves a cell at a time. Heur's own block is one of them, initial and seal
+  pips sized off the block. A block is never laid on the worm or in the lane it is driving
+  down — which mattered the moment the fight could start from the north door.
+- *Sealed doors look sealed.* Every door but the way you came in wears a barred plate and
+  the word. They always bonked; nothing said so.
+- *The Deletion Protocol.* A scan that reaches the **far** wall was blocked by nothing, and
+  Heur writes one more block onto the field. So the database you break is also the door
+  you open for him. What keeps it lawful: a written block is a dashed outline for
+  `HEUR_FORM_STEPS` of the ping's clock and will not set while the worm or the ping is
+  inside it; it never lands within two cells of the worm, in the head's lane, within a lane
+  of another block, or near the retreat door; and at most `HEUR_WRITE_MAX` exist. The rule
+  is spoken once, in the terminal (which stops the fight so it can be read); after that the
+  ribbon carries it for two seconds. A log per block would freeze every volley.
+
+**Port 0's walls are solid in both directions.** This is the one fix in the round that
+changes what the finale *is*. The walls only ever tested the head stepping onto them. A
+wall stepping onto the head was nothing: it passed over you. So a worm heading north on a
+march tick swapped places with the wall in front of it; a worm that stood still was walked
+over by every wall in the room; and after any hit the next march put you *inside* the
+layer, where one tap forward was out the far side. That is the brute force, and it is also
+why running out of Data never killed — the walls were not touching you.
+- A wall that marches (or sets) onto the head is the same hit as driving into it. Paid
+  for, it **shoves** you out on its south side — the side you were on. Unpaid, it is a
+  death. If the row south is stamped shut the wall gives instead: Gate's rule cannot close
+  on Denny's paperwork, and the worm is never left inside a block.
+- *Their own clock* (`FINALE_MARCH_MS`, one beat a frame at most): 450ms a row at every
+  gear. They rode the move-tick — 180ms a row at gear 3, 600 at gear 0 — so the fight got
+  harder exactly as fast as you tried to win it. Denny's sweep still rides your tick; only
+  the rows were asked about.
+- *Six rows apart* (`FINALE_SPACING`; it was about 3.7).
+- *A new wall is an outline for two beats*, so it sets two rows clear of Gate and the
+  outline has always spent a beat on the row directly above where it lands. The two rows
+  in front of his door are never walled: past the newest solid wall, you are through.
+
+Expect it to play harder than what you tested — the walls now actually stop you — and
+easier per wall, because a wall gap is 2.7 seconds at any speed instead of 22 of your own
+ticks. `FINALE_MARCH_MS` is the one number to turn.
+
+**2-Bit fits software; the Wilds hold it.** "The game fails to reward exploration enough":
+everything he sold was on the shelf the moment you reached town. Now every upgrade is an
+**install disk** lying in a sector (`content/items.js`), and his price is a fitting fee.
+- *Redline is the tutorial.* Its disk lies in Localhost, east of the sign, mirroring his
+  stall. He points at it as he sets up shop (`TWO_BIT.softwareAsk`, appended to the
+  drop-off; a file already past that hears it at the stall, after the visit's gossip —
+  never instead of it, because the gossip order is load-bearing). Fee: 5 Data.
+- *The other five* are at increasing distance: Crumple Buffer `{6,1}`, Pivot Override
+  `{3,-2}`, Data Compression `{8,-2}` (the room behind Quantcy's bank), Topology Scanner
+  `{9,3}` (next door to Cadenza), Reinforced Segments `{10,-2}`. **Fees are the old
+  prices, untouched** — retuning them is an economy decision, not part of this.
+- *The shelf shows what is missing*: a dimmed one-line row whose button reads NO DISK. A
+  row you cannot buy does not get its sales pitch; the description arrives with the disk.
+- *Residents are the clues.* The i-th refugee you **free** knows where the i-th disk is
+  (`RESIDENT_CLUES`): they say so as they settle in, and again when bumped; once you have
+  that disk they say something else. A refugee sent to the mines tells you nothing — the
+  dark tally now costs you information as well.
+- *Data Compression II is the exception.* Its source is the mine, so it stays mine-gated
+  with no disk.
+- *Old files keep what they had*: anything already fitted counts as found, so no disk for
+  it lies in the Wilds and nothing has to be bought twice. `{2,2}` (Redline's old room)
+  holds a key instead.
+
+**Keys and locks.** A locked door is a plated door with a keyhole, not a crack: it does not
+pulse and it does not break. No gear opens it and no gear is punished for trying — it
+throws you back, like any door you were too slow for. With a key it opens at a touch and
+stays open (the boundary joins `brokenWalls`, so there is no second ledger to save).
+- *Four locked rooms, four keys* (`LOCKED_ROOMS`, `KEY_ROOMS`). Every locked room is a
+  dead end that nothing else depends on, so a lock can strand nothing but its own prize;
+  every key is reachable without a key. A test walks the real door graph to hold both —
+  the graph is a hash, and nothing else would notice a room going unreachable.
+- *What is behind them:* `{2,-1}` holds the **Lock Ledger** disk; the other three are
+  vaults of three growth caches, which refill with the run like every cache — a key spent
+  there is a standing source of mass near a route, not a one-off.
+- *The Lock Ledger* (a disk, fitted by 2-Bit) marks every door still locked on the route
+  map, visited or not. Hidden doors are never locked doors, so they never appear on it.
+
+**The map left the board.** It was a translucent box over the top-right corner of the play
+field, and under the pause menu that annotates it. It has its own canvas in the bottom
+ribbon, left of the terminal, with a DOM label — so nothing on it is type under 16px any
+more (Cache's marker is a diamond, not a 6px letter), and Map Pins can finally be placed
+while looking at the map. The ribbon's side tracks have a floor so a narrow cabinet cannot
+squeeze it out; the terminal gives up 4px at 1x.
+
+**Found on the way: the boss status was hanging off the cabinet.** It sat in the bottom
+ribbon's right gutter, which was 162px when that was written and became 102px when the
+terminal was widened to 760. A screenshot showed `DECONTAMINATION — ARMED` cut off at
+`DECONT`. It is in the top ribbon now, between Data and the gear gauge, where it has two
+full lines. (This is the first round with screenshots: headless Chrome against a
+throwaway probe page. The layout work here was checked by eye at two window sizes, which
+is how the shop shelf was caught overflowing its overlay too.)
+
+**Left alone, on purpose (yours to call):** the disk, key and vault placements and the
+resident clue order are data in one file; the six clue lines, 2-Bit's ask, the pickup
+lines and the Deletion Protocol line are all DRAFT; Denny's sweep and Gate's ring still
+ride the move-tick; a written Heur block costs nothing to break and gives nothing either.
 
 ### PENDING — Localhost upgrades with Data spent
 Still open (owner-flagged): sinking Data in Localhost should visibly **rebuild the village** (more citizens/structures/services), a Phase-4 idle hook and a diegetic reason the Safe Zone matters.

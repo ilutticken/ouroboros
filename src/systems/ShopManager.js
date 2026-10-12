@@ -5,6 +5,7 @@ export class ShopManager {
         this.overlay = document.getElementById('shop-overlay');
         this.titleEl = document.getElementById('shop-title');
         this.itemsEl = document.getElementById('shop-items');
+        this.noteEl = document.getElementById('shop-note');
 
         // Vendors. Each has a title, an optional CSS class (Nibble's black-market skin),
         // and a data-driven item list — {key, name, price, desc, owned(), buy()}. The
@@ -12,24 +13,36 @@ export class ShopManager {
         // adding an item is one entry here. Every lookup stays null-safe (a trimmed test
         // fixture can omit the container without crashing the GameEngine constructor).
         this.vendors = {
+            // 2-BIT FITS SOFTWARE; HE DOES NOT STOCK IT (owner, BUGLOG BL-014). Every row
+            // with a `software` id needs its install disk found first (content/items.js
+            // says where each one lies) — until then the row is on the shelf, greyed, so
+            // you can see what you are looking for. `price` is his fitting fee. The one
+            // row without a disk is the mine-gated tier: its source is the mine.
             bite: {
                 title: "2-Bit's Node Shop",
                 cls: null,
+                // One line under the title, so a greyed row explains itself. (DRAFT.)
+                note: "He fits software. The disks are out in the Wilds.",
                 items: [
-                    { key: '1', name: 'Pivot Override', price: 10, desc: 'Press SHIFT for a safe 180 — reverse without eating your own tail.',
+                    { key: '1', name: 'Redline', price: 5, software: 'redline', desc: "The gear gauge greys out gears your mass can't reach.",
+                      owned: () => this.state.unlocked.redline, buy: () => { this.state.unlocked.redline = true; } },
+                    { key: '2', name: 'Pivot Override', price: 10, software: 'pivot', desc: 'Press SHIFT for a safe 180 — reverse without eating your own tail.',
                       owned: () => this.state.upgrades.pivot, buy: () => { this.state.upgrades.pivot = true; } },
-                    { key: '2', name: 'Data Compression', price: 15, desc: 'Apples give +2 Data instead of +1.',
+                    { key: '3', name: 'Data Compression', price: 15, software: 'dataCompression', desc: 'Apples give +2 Data instead of +1.',
                       owned: () => this.state.upgrades.dataCompression, buy: () => { this.state.upgrades.dataCompression = true; } },
-                    { key: '3', name: 'Reinforced Segments', price: 25, desc: 'Hitting a Glitch costs 1 segment instead of 3.',
+                    { key: '4', name: 'Reinforced Segments', price: 25, software: 'reinforcedSegments', desc: 'Hitting a Glitch costs 1 segment instead of 3.',
                       owned: () => this.state.upgrades.reinforcedSegments, buy: () => { this.state.upgrades.reinforcedSegments = true; } },
-                    { key: '4', name: 'Topology Scanner', price: 40, desc: 'Sweep your body along a wall to reveal hidden doors. Longer sweeps light them longer.',
+                    { key: '5', name: 'Topology Scanner', price: 40, software: 'scanner', desc: 'Sweep your body along a wall to reveal hidden doors. Longer sweeps light them longer.',
                       owned: () => this.state.upgrades.scanner, buy: () => { this.state.upgrades.scanner = true; } },
-                    { key: '5', name: 'Crumple Buffer', price: 20, desc: 'Survive a crash: shed some data and crumple, instead of dying. (Without it, a hit sends you back to the start.)',
+                    { key: '6', name: 'Crumple Buffer', price: 20, software: 'crumple', desc: 'Survive a crash: shed some data and crumple, instead of dying. (Without it, a hit sends you back to the start.)',
                       owned: () => this.state.upgrades.crumpleLevel > 0, buy: () => { this.state.upgrades.crumpleLevel = Math.max(this.state.upgrades.crumpleLevel, 1); } },
+                    // The Lock Ledger (BL-016): its disk is behind the first locked door.
+                    { key: '7', name: 'Lock Ledger', price: 10, software: 'lockMap', desc: 'Your route map marks every door that is still locked. (Hidden doors keep their secrets.)',
+                      owned: () => this.state.unlocked.lockMap, buy: () => { this.state.unlocked.lockMap = true; } },
                     // Mine-gated stock tier: appears once the Data Mines run >= 3 miners
                     // (2-Bit doesn't ask where the ore comes from). The economy's second
                     // income multiplier. (DRAFT desc.)
-                    { key: '6', name: 'Data Compression II', price: 60, desc: 'Mine-grade packing: apples give +3 Data. (Sourced... ethically-adjacent.)',
+                    { key: '8', name: 'Data Compression II', price: 60, desc: 'Mine-grade packing: apples give +3 Data. (Sourced... ethically-adjacent.)',
                       avail: () => (this.state.unlocked.refugeesMined || 0) >= 3,
                       owned: () => this.state.upgrades.dataCompression2, buy: () => { this.state.upgrades.dataCompression2 = true; } },
                 ],
@@ -129,6 +142,7 @@ export class ShopManager {
         // items in the raw vendor list, so a hidden (mine-gated) row was silently
         // buyable by pressing its number key.
         if (!it || (it.avail && !it.avail()) || it.owned() || this.state.score < it.price) return;
+        if (this.missingSoftware(it)) return; // he cannot fit a disk you have not brought him
         this.state.score -= it.price;
         if (this.onSpend) this.onSpend(it.price); // Data = segments: spending Data shrinks your body
         it.buy();
@@ -145,6 +159,11 @@ export class ShopManager {
         this.updateUI();
     }
 
+    // Does this row need an install disk the player has not found yet?
+    missingSoftware(it) {
+        return !!(it && it.software) && !(this.state.unlocked.softwareFound || []).includes(it.software) && !it.owned();
+    }
+
     bindEvents() {
         if (this.btnClose) this.btnClose.addEventListener('click', () => this.close());
 
@@ -159,6 +178,12 @@ export class ShopManager {
             if (e.repeat) return;
 
             if (e.key === 'Escape') { this.close(); return; }
+            // A long shelf scrolls (the overlay is overflow-y: auto) — and the shop owns
+            // the keyboard, so the arrows have to be the ones to do it.
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                this.overlay.scrollTop += e.key === 'ArrowDown' ? 60 : -60;
+                return;
+            }
             const it = this.items.find(i => i.key === e.key);
             if (it) this.purchase(it);
         });
@@ -176,10 +201,21 @@ export class ShopManager {
             const text = document.createElement('div');
             text.className = 'shop-item-text';
             const name = document.createElement('span');
-            name.innerText = `${item.name} (${item.price} Data)`;
             const desc = document.createElement('small');
-            desc.innerText = item.desc;
-            text.appendChild(name); text.appendChild(desc);
+            if (this.missingSoftware(item)) {
+                // On the shelf, but he has nothing to fit. ONE LINE: seven of these have
+                // to share the board with the rows you can act on, and a row you cannot
+                // buy does not need its sales pitch. The description arrives with the disk.
+                row.classList.add('no-software');
+                name.innerText = item.name; // (the button reads NO DISK — words, not just the dimming)
+            } else {
+                name.innerText = item.software
+                    ? (item.owned() ? item.name : `${item.name} (fit: ${item.price} Data)`)
+                    : `${item.name} (${item.price} Data)`;
+                desc.innerText = item.desc;
+            }
+            text.appendChild(name);
+            if (desc.innerText) text.appendChild(desc);
             const btn = document.createElement('button');
             btn.innerText = `[${item.key}] Buy`;
             btn.addEventListener('click', () => this.purchase(item));
@@ -196,6 +232,10 @@ export class ShopManager {
         const v = this.vendors[this.activeVendor];
         this.onClose = onCloseCallback;
         if (this.titleEl) this.titleEl.innerText = v.title;
+        if (this.noteEl) {
+            this.noteEl.innerText = v.note || '';
+            this.noteEl.classList.toggle('hidden', !v.note);
+        }
         if (this.overlay) {
             this.overlay.classList.toggle('nibble', v.cls === 'nibble');
         }
@@ -223,11 +263,15 @@ export class ShopManager {
         for (const { item, btn } of this.rows) {
             if (!btn) continue;
             if (item.owned()) {
-                btn.innerText = item.ownedLabel || 'OWNED'; // repeatable rows label their own cap ('VAULT FULL', 'EMPTY')
+                btn.innerText = item.ownedLabel || (item.software ? 'FITTED' : 'OWNED'); // repeatable rows label their own cap ('VAULT FULL', 'EMPTY')
+                btn.disabled = true;
+                btn.style.opacity = 0.5;
+            } else if (this.missingSoftware(item)) {
+                btn.innerText = 'NO DISK';
                 btn.disabled = true;
                 btn.style.opacity = 0.5;
             } else {
-                btn.innerText = `[${item.key}] Buy`;
+                btn.innerText = item.software ? `[${item.key}] Fit` : `[${item.key}] Buy`;
                 btn.disabled = this.state.score < item.price;
                 btn.style.opacity = this.state.score < item.price ? 0.6 : 1;
             }

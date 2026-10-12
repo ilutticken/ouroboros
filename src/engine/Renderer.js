@@ -17,6 +17,12 @@ export class Renderer {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
         this.gridSize = gridSize;
+        // The route map's own surface, in the bottom ribbon (see drawMinimap). Absent in
+        // a DOM without it — everything that uses these null-checks.
+        const hasDom = typeof document !== 'undefined';
+        this.mapPanel = hasDom ? document.getElementById('map-panel') : null;
+        this.mapCanvas = hasDom ? document.getElementById('map-canvas') : null;
+        this.mapCtx = this.mapCanvas && this.mapCanvas.getContext ? this.mapCanvas.getContext('2d') : null;
     }
 
     // The drawn rect for a cell entity. Since the playable interior now excludes the
@@ -149,6 +155,30 @@ export class Renderer {
                         this.ctx.shadowBlur = 0;
                         this.ctx.fillStyle = P.bg;
                         this.ctx.fillRect(...gapRect(dir, wp, wallThickness));
+                        continue;
+                    }
+                    // LOCKED (BUGLOG BL-016) — not a crack: a plated door with a keyhole.
+                    // It does not pulse and it is not perforated, because it does not
+                    // break; shape and colour both say "this one takes a key" (§2.6).
+                    if (worldManager.isLocked && worldManager.isLocked(rx, ry, dir)) {
+                        const [lx, ly, lw, lh] = gapRect(dir, wp, wallThickness + 4);
+                        this.ctx.shadowBlur = 0;
+                        this.ctx.fillStyle = '#241c00';
+                        this.ctx.fillRect(lx, ly, lw, lh);
+                        this.ctx.strokeStyle = '#ffd24d';
+                        this.ctx.lineWidth = 2;
+                        this.ctx.strokeRect(lx + 1, ly + 1, lw - 2, lh - 2);
+                        const kx = lx + lw / 2, ky = ly + lh / 2;
+                        this.ctx.fillStyle = '#ffd24d';
+                        this.ctx.beginPath();
+                        this.ctx.arc(kx, ky - 2, 3.5, 0, Math.PI * 2);
+                        this.ctx.fill();
+                        this.ctx.fillRect(kx - 1.5, ky - 1, 3, 7);       // the keyhole's slot
+                        const horizontal = (dir === 'up' || dir === 'down');
+                        for (const t of [0.15, 0.85]) {                   // two rivets
+                            const bx = horizontal ? lx + lw * t : kx, by = horizontal ? ky : ly + lh * t;
+                            this.ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
+                        }
                         continue;
                     }
                     // Ordinary doors always draw. The few registered Scanner doors stay
@@ -393,6 +423,12 @@ export class Renderer {
                 } else if (npc.id === 'uimodule') {
                     this.ctx.fillStyle = '#00e0d0'; // a diagnostic MODULE — cyan chip, not a face
                     this.ctx.shadowColor = '#00e0d0';
+                } else if (npc.id === 'software') {
+                    this.ctx.fillStyle = '#8dff7a'; // an INSTALL DISK — 2-Bit's green, paler: his kind of thing, not him
+                    this.ctx.shadowColor = '#8dff7a';
+                } else if (npc.id === 'key') {
+                    this.ctx.fillStyle = '#241c00'; // a KEY on a dark plate — the gold glyph carries the light
+                    this.ctx.shadowColor = '#ffd24d';
                 } else if (npc.id === 'lorefrag') {
                     this.ctx.fillStyle = '#9adfff'; // a scannable log fragment — pale archival ice
                     this.ctx.shadowColor = '#9adfff';
@@ -501,10 +537,10 @@ export class Renderer {
         }
 
         // (Gate's citations and Heur's signature count moved OFF the canvas into the
-        // bottom ribbon — see #boss-status / Game.refreshBossStatus. The play space
+        // top ribbon — see #boss-status / Game.refreshBossStatus. The play space
         // stays clean during boss encounters, per playtest.)
 
-        // 2-Bit's route map (extra feature).
+        // The route map — drawn on ITS OWN canvas in the bottom ribbon, not on this one.
         this.drawMinimap(worldManager, state);
 
         // Wilds-found HUD utilities: the gear meter (tachometer) and the sector readout.
@@ -808,7 +844,7 @@ export class Renderer {
     // until last), the scan-ping (a diamond notched with its heading), the far-door goal
     // tint, a read-head warning outline, and a ≥16px clearance/goal banner. The player's
     // BODY is the paddle (drawn by the normal snake pass). Reduce-motion holds glows steady.
-    drawHeur(state, bordersOn) {
+    drawHeur(state, _bordersOn) {
         const h = state.heur;
         const g = this.gridSize;
         const W = this.canvas.width, H = this.canvas.height;
@@ -816,9 +852,51 @@ export class Renderer {
         this.ctx.save();
         this.ctx.shadowBlur = 0;
 
-        // the signature database bricks
+        // SEALED DOORS (BUGLOG BL-010 B). Every door but the one you came in by is shut
+        // for the fight, and until now nothing showed it: an open gap or a cracked wall
+        // that simply bonked. Each gets a barred plate over its span — cross-hatched and
+        // heavy-edged (shape, not colour alone, §2.6) — and the word, at 16px.
+        for (const d of (h.sealedDoors || [])) {
+            const along = d.end - d.start + g;
+            const vert = d.dir === 'left' || d.dir === 'right';
+            const px0 = d.dir === 'left' ? 0 : d.dir === 'right' ? W - g : d.start;
+            const py0 = d.dir === 'up' ? 0 : d.dir === 'down' ? H - g : d.start;
+            const pw = vert ? g : along, ph = vert ? along : g;
+            this.ctx.fillStyle = '#0a2030';
+            this.ctx.fillRect(px0, py0, pw, ph);
+            this.ctx.strokeStyle = '#7fd4ff';
+            this.ctx.lineWidth = 3;
+            this.ctx.strokeRect(px0 + 1.5, py0 + 1.5, pw - 3, ph - 3);
+            this.ctx.lineWidth = 2;
+            this.ctx.beginPath();
+            for (let t = 0; t < along; t += g) { // one X per cell of the span
+                const cx0 = vert ? px0 : px0 + t, cy0 = vert ? py0 + t : py0;
+                this.ctx.moveTo(cx0 + 3, cy0 + 3); this.ctx.lineTo(cx0 + g - 3, cy0 + g - 3);
+                this.ctx.moveTo(cx0 + g - 3, cy0 + 3); this.ctx.lineTo(cx0 + 3, cy0 + g - 3);
+            }
+            this.ctx.stroke();
+            this.ctx.fillStyle = '#7fd4ff';
+            this.ctx.font = '16px "Press Start 2P", monospace';
+            this.ctx.textAlign = d.dir === 'right' ? 'right' : d.dir === 'left' ? 'left' : 'center';
+            const tx = d.dir === 'left' ? g + 6 : d.dir === 'right' ? W - g - 6 : d.start + along / 2;
+            const ty = d.dir === 'up' ? g + 18 : d.dir === 'down' ? H - g - 4 : d.start + along / 2 + 8;
+            this.ctx.fillText('SEALED', tx, ty);
+        }
+
+        // the signature database — blocks are w x h CELLS now (see _heurBuildBricks)
         for (const b of h.bricks) {
-            const [bx, by, bw, bh] = this._cellRect(b.c * g, b.r * g, 1, bordersOn);
+            const bw0 = (b.w || 1) * g, bh0 = (b.h || 1) * g;
+            const [bx, by, bw, bh] = [b.c * g + 1, b.r * g + 1, bw0 - 2, bh0 - 2];
+            if (b.forming) {
+                // BEING WRITTEN (the Deletion Protocol): a hollow, dashed footprint that
+                // blocks nothing yet — the same "not solid yet" grammar as Port 0's walls.
+                this.ctx.strokeStyle = '#7fd4ff';
+                this.ctx.lineWidth = 2;
+                this.ctx.setLineDash([6, 5]);
+                this.ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+                this.ctx.setLineDash([]);
+                continue;
+            }
             if (b.heur) {
                 // HEUR HIMSELF — brick-SHAPED, so he reads as part of his own database,
                 // but a warm amber against the database's cold blue and marked with SEAL
@@ -828,18 +906,21 @@ export class Renderer {
                 // ribbon.
                 this.ctx.fillStyle = '#ffc46b';
                 this.ctx.fillRect(bx, by, bw, bh);
+                // (Sized off the BLOCK, not the cell: at 4x4 his initial is a real 16px+
+                // glyph and the pips are finger-thick, instead of a 7px smudge.)
+                const u = Math.min(bw0, bh0);
                 this.ctx.fillStyle = '#3a2400';
-                this.ctx.font = 'bold ' + Math.max(7, Math.floor(g * 0.32)) + 'px "Press Start 2P", monospace';
+                this.ctx.font = 'bold ' + Math.max(7, Math.floor(u * 0.32)) + 'px "Press Start 2P", monospace';
                 this.ctx.textAlign = 'center';
-                this.ctx.fillText('H', b.c * g + g / 2, b.r * g + g * 0.55);
+                this.ctx.fillText('H', b.c * g + bw0 / 2, b.r * g + bh0 * 0.55);
                 const seals = Math.max(0, b.hp || 0);
-                const pipW = Math.max(2, Math.floor(g * 0.16));
-                const gap = Math.max(1, Math.floor(g * 0.06));
+                const pipW = Math.max(2, Math.floor(u * 0.16));
+                const gap = Math.max(1, Math.floor(u * 0.06));
                 const span = seals * pipW + Math.max(0, seals - 1) * gap;
-                let px = b.c * g + (g - span) / 2;
-                const py = b.r * g + g - Math.max(3, Math.floor(g * 0.22));
+                let px = b.c * g + (bw0 - span) / 2;
+                const py = b.r * g + bh0 - Math.max(3, Math.floor(u * 0.22));
                 for (let s = 0; s < seals; s++) {
-                    this.ctx.fillRect(px, py, pipW, Math.max(2, Math.floor(g * 0.12)));
+                    this.ctx.fillRect(px, py, pipW, Math.max(2, Math.floor(u * 0.12)));
                     px += pipW + gap;
                 }
             } else {
@@ -886,7 +967,7 @@ export class Renderer {
             this.ctx.strokeRect(state.headCell.x - 2, state.headCell.y - 2, g + 4, g + 4);
         }
 
-        // (The objective banner + signature count moved to the bottom ribbon — see
+        // (The objective banner + signature count moved to the top ribbon — see
         // #boss-status. In-room stays pure arena: bricks, ping, the read-head warning.)
 
         this.ctx.restore();
@@ -988,8 +1069,9 @@ export class Renderer {
     }
 
     // Draw a map-pin glyph (shape index -> shape) centred at (cx,cy) on the minimap.
-    _drawPinGlyph(cx, cy, shape, color) {
-        const r = 4;
+    _drawPinGlyph(cx, cy, shape, color, target = this.ctx, r = 4) {
+        const prev = this.ctx;
+        this.ctx = target; // (the route map draws its pins on its own canvas)
         this.ctx.save();
         this.ctx.strokeStyle = color; this.ctx.fillStyle = color;
         this.ctx.lineWidth = 1.5;
@@ -1005,6 +1087,7 @@ export class Renderer {
             this.ctx.arc(cx, cy, r, 0, Math.PI * 2); this.ctx.stroke();
         }
         this.ctx.restore();
+        this.ctx = prev;
     }
 
     // Cadenza's DA CAPO Encore overlay: the 8-node ring + a call/progress banner, drawn on
@@ -1136,6 +1219,26 @@ export class Renderer {
                     this.ctx.fillRect(cx - 2, cy - 2, 4, 4);
                 }
             }
+        } else if (npc.id === 'software') {
+            // An INSTALL DISK — a diskette: metal shutter up top, a label below with a
+            // line of writing on it. No eyes: it is hardware, not a character.
+            this.ctx.fillStyle = '#0c3a12';
+            this.ctx.fillRect(x + g * 0.3, y + 3, g * 0.4, g * 0.26);   // the shutter
+            this.ctx.fillStyle = '#eaffe2';
+            this.ctx.fillRect(x + 5, y + g * 0.55, g - 10, g * 0.3);    // the label
+            this.ctx.fillStyle = '#0c3a12';
+            this.ctx.fillRect(x + 7, y + g * 0.66, g - 14, 2);          // somebody wrote on it
+        } else if (npc.id === 'key') {
+            // A KEY — bow, shaft, two teeth. The silhouette is the whole message.
+            this.ctx.strokeStyle = '#ffd24d';
+            this.ctx.lineWidth = 2.5;
+            this.ctx.beginPath();
+            this.ctx.arc(x + g * 0.3, y + g * 0.42, g * 0.17, 0, Math.PI * 2);
+            this.ctx.stroke();
+            this.ctx.fillStyle = '#ffd24d';
+            this.ctx.fillRect(x + g * 0.45, y + g * 0.42 - 1.5, g * 0.43, 3); // shaft
+            this.ctx.fillRect(x + g * 0.62, y + g * 0.42, 3, g * 0.3);        // teeth
+            this.ctx.fillRect(x + g * 0.78, y + g * 0.42, 3, g * 0.22);
         } else if (npc.id === 'datacache') {
             // a '+' on the crate: mass in a box
             this.ctx.fillStyle = '#5a3a00';
@@ -1318,7 +1421,8 @@ export class Renderer {
         const g = this.gridSize;
         const rm = !!state.reduceMotion;
         const sx = ml.fromX + g / 2, sy = ml.fromY + g / 2;
-        const topX = this.canvas.width - 42, topY = 30;
+        // It flies to where the map lives: off the bottom-left of the board, into the ribbon.
+        const topX = 60, topY = this.canvas.height + 10;
         let cx, cy, size;
         if (ml.phase === 1) {
             const p = rm ? 1 : Math.min(1, ml.t / 500);
@@ -1420,17 +1524,29 @@ export class Renderer {
         this.ctx.restore();
     }
 
-    // 2-Bit's route map (diegetic: a Data Broker's habit) — a small network
-    // topology in the corner of visited rooms and the boundaries you've smashed
-    // open, with the current room highlighted. Appears once the Topology Map is installed.
+    // THE ROUTE MAP (Denny's Topology Map) — a small network of the sectors you have
+    // visited and the boundaries you have opened, with the room you are in ringed.
+    //
+    // IT LIVES IN THE RIBBON NOW (owner, BUGLOG BL-015: "moved out of the play area"). It
+    // was a translucent box in the top-right corner of the board: over the play field,
+    // over whatever happened to be in that corner, and under the pause menu that
+    // annotates it. It has its own canvas (#map-canvas, bottom ribbon, left of the
+    // terminal) and a DOM label, so there is no sub-16px type on it either. `mapCtx` is
+    // null where that element does not exist (the unit-test DOM) and then nothing draws.
     drawMinimap(worldManager, state) {
-        if (!worldManager || !state.unlocked.mapModule) return;
         // WHERE YOU HAVE BEEN is durable (unlocked.visitedRooms), not "whatever rooms are
         // cached": death and load both wipe the cache, which used to blank this whole
         // panel — and hide every Map Pin — until you had walked back through the world.
         // The cache is unioned in only so a room generated this run is never missing.
-        const roomKeys = [...new Set([...(state.unlocked.visitedRooms || []), ...Object.keys(worldManager.rooms)])];
-        if (roomKeys.length < 2) return;
+        const roomKeys = (worldManager && state.unlocked.mapModule)
+            ? [...new Set([...(state.unlocked.visitedRooms || []), ...Object.keys(worldManager.rooms)])] : [];
+        const show = roomKeys.length >= 2;
+        if (this.mapPanel && this._mapShown !== show) {
+            this._mapShown = show;
+            this.mapPanel.classList.toggle('hidden', !show);
+        }
+        const ctx = this.mapCtx;
+        if (!show || !ctx) return;
 
         const visited = new Set(roomKeys);
         const coords = roomKeys.map(k => k.split(',').map(Number));
@@ -1438,94 +1554,114 @@ export class Renderer {
         // the bounds (even if unvisited) so the marker sits in the right direction.
         const cacheLm = worldManager.landmarks && worldManager.landmarks.cache;
         const showCache = !!cacheLm && state.unlocked && state.unlocked.cacheStage >= 3;
-        const boundsCoords = showCache ? [...coords, [cacheLm.x, cacheLm.y]] : coords;
+        const boundsCoords = showCache ? [...coords, [cacheLm.x, cacheLm.y]] : [...coords];
+        // THE LOCK LEDGER (BUGLOG BL-016): every door that is still locked, wherever it
+        // is — visited or not, which is the point: it tells you where a key is worth
+        // carrying. Hidden (Scanner) doors are never locked doors, so they never appear.
+        const keyRe = /^(-?\d+,-?\d+)-(-?\d+,-?\d+)$/;
+        const locks = [];
+        if (state.unlocked.lockMap && worldManager.stillLocked) {
+            for (const wallKey of worldManager.stillLocked()) {
+                const m = wallKey.match(keyRe);
+                if (!m) continue;
+                const a = m[1].split(',').map(Number), b = m[2].split(',').map(Number);
+                locks.push([a, b]);
+                boundsCoords.push(a, b);
+            }
+        }
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (const [x, y] of boundsCoords) {
             minX = Math.min(minX, x); maxX = Math.max(maxX, x);
             minY = Math.min(minY, y); maxY = Math.max(maxY, y);
         }
         const cols = maxX - minX + 1, rows = maxY - minY + 1;
-        const pad = 6, header = 12, dot = 4, maxBox = 120;
-        // Scale the cell down so a big explored span never overflows the corner box.
-        const cell = Math.max(4, Math.min(12, Math.floor((maxBox - pad * 2) / Math.max(cols, rows))));
-        // Floor the panel width so the "ROUTE" header can't overflow the border at the
-        // smallest explored span (the earliest the map can be installed = a 2-room span).
-        const mw = Math.max(cols * cell + pad * 2, 48), mh = rows * cell + pad * 2 + header;
-        // A posted citation owns the top strip — the map slides under it.
-        const ox = this.canvas.width - mw - 10, oy = 10;
+        const W = this.mapCanvas ? this.mapCanvas.width : 100, H = this.mapCanvas ? this.mapCanvas.height : 100;
+        const pad = 5;
+        // One cell per sector, as big as the panel allows (the whole 12 x 11 interior
+        // still fits at 7px), centred in it.
+        const cell = Math.max(4, Math.min(14, Math.floor(Math.min((W - pad * 2) / cols, (H - pad * 2) / rows))));
+        const dot = cell >= 8 ? 4 : 3;
+        const ox = Math.floor((W - cols * cell) / 2), oy = Math.floor((H - rows * cell) / 2);
+        const gx = (x) => ox + (x - minX) * cell + cell / 2;
+        const gy = (y) => oy + (y - minY) * cell + cell / 2;
 
-        this.ctx.shadowBlur = 0;
-        this.ctx.fillStyle = 'rgba(0, 20, 18, 0.72)';
-        this.ctx.fillRect(ox, oy, mw, mh);
-        this.ctx.strokeStyle = '#00ffcc';
-        this.ctx.lineWidth = 1;
-        this.ctx.strokeRect(ox, oy, mw, mh);
-        this.ctx.fillStyle = '#00ffcc';
-        this.ctx.font = '7px "Press Start 2P", monospace';
-        this.ctx.textAlign = 'left';
-        this.ctx.fillText('ROUTE', ox + pad, oy + 9);
-
-        const gx = (x) => ox + pad + (x - minX) * cell + cell / 2;
-        const gy = (y) => oy + pad + header + (y - minY) * cell + cell / 2;
+        ctx.save();
+        ctx.shadowBlur = 0;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = '#00140f';
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#00ffcc';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
 
         // Edges: smashed-open boundaries between two VISITED rooms (so Gate's
         // pre-visit breach into an un-entered sector doesn't draw off the box).
         // Regex-match the key so negative room coordinates parse correctly.
-        this.ctx.strokeStyle = '#00ff88';
-        this.ctx.lineWidth = 2;
-        const keyRe = /^(-?\d+,-?\d+)-(-?\d+,-?\d+)$/;
+        ctx.strokeStyle = '#00ff88';
+        ctx.lineWidth = 2;
         for (const wallKey of worldManager.brokenWalls) {
             const m = wallKey.match(keyRe);
             if (!m || !visited.has(m[1]) || !visited.has(m[2])) continue;
             const [ax, ay] = m[1].split(',').map(Number);
             const [bx, by] = m[2].split(',').map(Number);
-            this.ctx.beginPath();
-            this.ctx.moveTo(gx(ax), gy(ay));
-            this.ctx.lineTo(gx(bx), gy(by));
-            this.ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(gx(ax), gy(ay));
+            ctx.lineTo(gx(bx), gy(by));
+            ctx.stroke();
         }
 
         // Nodes: visited rooms. Safe Zones (Localhost) are a bigger GOLD node so they
         // stand out from the teal Wilds rooms.
         for (const [x, y] of coords) {
             const safe = (x === 5 && y === 0); // Localhost
-            this.ctx.fillStyle = safe ? '#ffcc00' : '#00aa88';
-            const d = safe ? dot + 3 : dot;
-            this.ctx.fillRect(gx(x) - d / 2, gy(y) - d / 2, d, d);
+            ctx.fillStyle = safe ? '#ffcc00' : '#00aa88';
+            const d = safe ? dot + 2 : dot;
+            ctx.fillRect(Math.round(gx(x) - d / 2), Math.round(gy(y) - d / 2), d, d);
         }
-        // The current room gets a white ring on top, so you can always find yourself.
-        const px = gx(worldManager.currentRoomX), py = gy(worldManager.currentRoomY);
-        this.ctx.strokeStyle = '#ffffff';
-        this.ctx.lineWidth = 1;
-        const ring = dot + 6; // larger than the gold safe-zone node so it truly encircles
-        this.ctx.strokeRect(px - ring / 2, py - ring / 2, ring, ring);
+
+        // Locked doors: a hollow gold square ON the boundary it locks, between the two
+        // sectors (a different shape from every node, pin and ring on this panel).
+        for (const [a, b] of locks) {
+            const lx = (gx(a[0]) + gx(b[0])) / 2, ly = (gy(a[1]) + gy(b[1])) / 2;
+            ctx.strokeStyle = '#ffd24d';
+            ctx.lineWidth = 1;
+            ctx.fillStyle = '#00140f';
+            ctx.fillRect(Math.round(lx) - 2, Math.round(ly) - 2, 5, 5);
+            ctx.strokeRect(Math.round(lx) - 1.5, Math.round(ly) - 1.5, 4, 4);
+        }
 
         // Map-Pins annotations — the player's own marks on visited rooms (Map-Pins tool).
-        // Only pinned rooms that are on the minimap (visited/in-bounds) are drawn.
+        // Only pinned rooms that are on the map (visited/in-bounds) are drawn.
         if (state.mapPins) {
             for (const key of Object.keys(state.mapPins)) {
                 if (!visited.has(key)) continue;
                 const [pxr, pyr] = key.split(',').map(Number);
-                this._drawPinGlyph(gx(pxr), gy(pyr) - dot - 3, state.mapPins[key], '#ffd24d');
+                this._drawPinGlyph(gx(pxr), gy(pyr), state.mapPins[key], '#ffd24d', ctx, Math.max(2.5, cell / 2 - 0.5));
             }
         }
 
-        // Cache's marked sector — a blinking archival-blue pip with a small 'C' tag, even
-        // if you haven't been there yet. "You have a place for her in your notes."
+        // Cache's marked sector — a blinking archival-blue diamond, even if you haven't
+        // been there yet. "You have a place for her in your notes." (A shape, not the old
+        // 6px 'C': nothing on this panel is type any more.)
         if (showCache) {
             const mx = gx(cacheLm.x), my = gy(cacheLm.y);
             const blink = state.reduceMotion ? 0.85 : 0.5 + 0.5 * Math.abs(Math.sin(Date.now() / 400));
-            const d = dot + 2;
-            this.ctx.fillStyle = `rgba(207, 216, 255, ${0.45 + 0.55 * blink})`;
-            this.ctx.shadowColor = '#cfd8ff';
-            this.ctx.shadowBlur = 6 * blink;
-            this.ctx.fillRect(mx - d / 2, my - d / 2, d, d);
-            this.ctx.shadowBlur = 0;
-            this.ctx.fillStyle = '#cfd8ff';
-            this.ctx.font = '6px "Press Start 2P", monospace';
-            this.ctx.textAlign = 'center';
-            this.ctx.fillText('C', mx, my - d);
+            const r = Math.max(3, cell / 2);
+            ctx.strokeStyle = `rgba(207, 216, 255, ${0.45 + 0.55 * blink})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(mx, my - r); ctx.lineTo(mx + r, my); ctx.lineTo(mx, my + r); ctx.lineTo(mx - r, my);
+            ctx.closePath();
+            ctx.stroke();
         }
+
+        // The current room gets a white ring on top, so you can always find yourself.
+        const px = gx(worldManager.currentRoomX), py = gy(worldManager.currentRoomY);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        const ring = Math.min(dot + 6, cell + 2); // encircles the gold node; never swallows a neighbour
+        ctx.strokeRect(Math.round(px - ring / 2) + 0.5, Math.round(py - ring / 2) + 0.5, ring - 1, ring - 1);
+        ctx.restore();
     }
 
     // Cache's placeholder title screen + the 3-file select menu, in the game's green-on-

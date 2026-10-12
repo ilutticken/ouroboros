@@ -64,9 +64,14 @@ body {
     height: calc(60px * var(--ui-scale));
     min-height: 0;
     overflow: hidden;
-    display: flex;
+    /* Data left, boss status in the middle, the gear gauge right — of the BOARD. The two
+       readouts take what they need and the status gets the rest, WRAPPING inside it: on a
+       cabinet under 1x (a small window) equal outer tracks let the status print straight
+       over both of them. */
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between; /* Data left, the gear gauge right — of the BOARD */
+    column-gap: calc(12px * var(--ui-scale));
     padding: 0 calc(16px * var(--ui-scale));
     box-sizing: border-box;
     z-index: 10;
@@ -86,7 +91,13 @@ body {
     min-height: 0;
     overflow: hidden;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    /* The side tracks have a FLOOR now: the route map lives in the left one (BL-015) and
+       must never be squeezed out by the terminal on a narrow cabinet. They stay equal, so
+       the terminal is still dead-centre; it gives up 4px at 1x to make the room. */
+    grid-template-columns:
+        minmax(calc(104px * var(--ui-scale)), 1fr)
+        minmax(0, calc(760px * var(--ui-scale)))
+        minmax(calc(104px * var(--ui-scale)), 1fr);
     /* One DEFINITE row. Left auto, the row sizes itself from content — and the
        terminal's `height: 100%` resolves against the row, which is the circular
        reference that let the box grow a line at a time until the board left the screen. */
@@ -109,12 +120,28 @@ body {
     visibility: hidden;
 }
 
+/* A row whose install disk has not been found: on the shelf, visibly out of reach
+   (dimmed AND its button reads "NO DISK" — never the dimming alone, §2.6). */
+.shop-item.no-software .shop-item-text { opacity: 0.6; }
+/* Shelf buttons are a little shorter than the game's other buttons: seven rows share a board. */
+#shop-items button { padding: calc(5px * var(--ui-scale)) calc(12px * var(--ui-scale)); white-space: nowrap; }
+
 /* A hidden shop row must collapse, not leave a blank gap where it used to be. */
 .shop-item.hidden {
     display: none;
 }
 
+/* Keys carried, beside your Data. Empty (and so invisible) while you hold none. */
+#key-value {
+    margin-left: calc(18px * var(--ui-scale));
+    font-size: calc(16px * var(--ui-scale));
+    color: #ffd24d;
+}
 #score-display {
+    grid-column: 1;
+    grid-row: 1; /* (all three pin their row: auto-placement would wrap the status to a second one) */
+    justify-self: start;
+    white-space: nowrap;
     font-size: calc(18px * var(--ui-scale));
     text-shadow: 0 0 10px #00ffcc;
 }
@@ -142,8 +169,7 @@ button:hover {
    board now, not the window, so it can never drift out from under the play field. */
 #narrative-terminal {
     grid-column: 2;
-    width: calc(760px * var(--ui-scale));
-    max-width: 100%;
+    width: 100%; /* of its track, which is capped at 760px * scale */
     height: 100%;
     box-sizing: border-box;
     background: rgba(5, 5, 5, 0.8);
@@ -179,6 +205,9 @@ button:hover {
 /* The gear gauge (top ribbon, by your Data): label + three pips + optional Redline
    limit. Text + fill coding, never colour alone (§2.6); no motion. */
 #gear-display {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
     display: flex;
     align-items: center;
     gap: calc(6px * var(--ui-scale));
@@ -199,23 +228,48 @@ button:hover {
 /* Redline: gears your mass can't license grey out (border + opacity — not colour alone). */
 #gear-display .gear-pip.locked { border-color: #33554a; border-style: dashed; opacity: 0.5; }
 
-/* Boss/encounter status in the BOTTOM RIBBON (owner: no boss overlays on the play
-   space). Firewall-blue for Gate's citations; Heur gets his own class. >=16px, static. */
-/* Column 3 of the ribbon grid — it sits BESIDE the terminal without ever displacing it. */
-#boss-status {
-    grid-column: 3;
-    justify-self: start;
-    /* border-box, or min-width would be 150 PLUS padding+border = 166px against a 162px
-       gutter, and the citation would hang off the cabinet's right edge. */
-    box-sizing: border-box;
-    padding-left: calc(14px * var(--ui-scale));
-    border-left: calc(2px * var(--ui-scale)) solid rgba(0, 255, 204, 0.25);
-    font-size: calc(16px * var(--ui-scale));
-    line-height: 1.4;
-    white-space: pre-line;
-    text-align: left;
+/* THE ROUTE MAP — column 1 of the ribbon, hugging the terminal. A labelled panel with its
+   own little canvas (100 x 100 logical, upscaled nearest-neighbour like the board). */
+#map-panel {
+    grid-column: 1;
+    justify-self: end;
     align-self: center;
-    min-width: calc(150px * var(--ui-scale));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(2px * var(--ui-scale));
+}
+#map-panel.hidden { display: none; }
+#map-label {
+    font-size: calc(16px * var(--ui-scale));
+    line-height: 1.1;
+    color: #00ffcc;
+}
+#map-canvas {
+    width: calc(100px * var(--ui-scale));
+    height: calc(100px * var(--ui-scale));
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+}
+
+/* Boss/encounter status, in a RIBBON (owner: no boss overlays on the play space).
+   Firewall-blue for Gate's citations; Heur gets his own class. >=16px, static.
+
+   The TOP ribbon's centre, between Data and the gear gauge. It used to sit in the bottom
+   ribbon's right gutter, which was 162px when that was written and became 102px when the
+   terminal was widened to 760 — a screenshot showed "DECONTAMINATION — ARMED" cut off at
+   "DECONT", hanging off the cabinet's edge. Up here it has ~600px and two full lines. */
+#boss-status {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    min-width: 0;
+    box-sizing: border-box;
+    font-size: calc(16px * var(--ui-scale));
+    line-height: 1.2; /* three lines still fit the 60px ribbon when a narrow cabinet wraps one */
+    white-space: pre-line;
+    text-align: center;
+    align-self: center;
     color: #4aa3ff;
 }
 #boss-status.hidden { display: none; }
@@ -269,16 +323,18 @@ button:hover {
    now actually canvas-sized). max-height keeps a long vendor list inside the play field. */
 #shop-overlay {
     position: absolute;
-    top: 8%;
-    left: 18%;
-    width: 64%;
-    max-height: 84%;
+    /* Wider and taller than it was (64% x 84%): 2-Bit's shelf is seven rows now, and a
+       screenshot showed the last three and the Leave button off the bottom of the board. */
+    top: 2%;
+    left: 10%;
+    width: 80%;
+    max-height: 96%;
     box-sizing: border-box;
     overflow-y: auto;
     background: rgba(10, 20, 10, 0.95);
     border: calc(4px * var(--ui-scale)) solid #00ff00; /* Green for Bite */
     color: #00ff00;
-    padding: calc(22px * var(--ui-scale));
+    padding: calc(14px * var(--ui-scale)) calc(22px * var(--ui-scale));
     z-index: 110;
     box-shadow: 0 0 20px #00ff00;
     pointer-events: auto;
@@ -286,10 +342,17 @@ button:hover {
     flex-direction: column;
 }
 
+#shop-note {
+    text-align: center;
+    font-size: calc(12px * var(--ui-scale));
+    color: #66ff66;
+    margin: 0 0 calc(14px * var(--ui-scale));
+}
+#shop-note.hidden { display: none; }
 #shop-overlay h2 {
     text-align: center;
     margin-top: 0;
-    margin-bottom: calc(22px * var(--ui-scale));
+    margin-bottom: calc(12px * var(--ui-scale));
     font-size: calc(18px * var(--ui-scale));
     text-shadow: 0 0 10px #00ff00;
 }
@@ -321,10 +384,10 @@ button:hover {
     justify-content: space-between;
     align-items: center;
     gap: calc(12px * var(--ui-scale));
-    margin-bottom: calc(14px * var(--ui-scale));
+    margin-bottom: calc(8px * var(--ui-scale));
     font-size: calc(16px * var(--ui-scale));
     border-bottom: 1px dashed #00ff00;
-    padding-bottom: calc(8px * var(--ui-scale));
+    padding-bottom: calc(6px * var(--ui-scale));
 }
 
 .shop-item-text {

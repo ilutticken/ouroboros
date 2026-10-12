@@ -237,6 +237,11 @@ export const EncounterMethods = {
     // it is carrying your signature. 16 steps is just over the bay's longest direct shot,
     // so a clean throw always arrives armed and an aimless rattle never does.
     get HEUR_HOT() { return 16; },
+    get HEUR_BLOCK() { return 4; },      // a signature block's side, in cells
+    get HEUR_GAP() { return 2; },        // clear cells between blocks — always a lane the head fits
+    get HEUR_FORM_STEPS() { return 8; }, // ping steps a WRITTEN block stays an outline (1.2s) before it sets
+    get HEUR_WRITE_MAX() { return 6; },  // most written blocks alive at once
+    get HEUR_WRITE_COOL() { return 6; }, // ping steps before the far wall can trigger another
     // Spin by struck segment: catch the ping nearer the HEAD and it comes off flatter.
     // Since the head is the lethal end, the dangerous end is also the powerful end — and
     // body length becomes the difficulty knob with no `length >= N` check anywhere: a worm
@@ -264,6 +269,8 @@ export const EncounterMethods = {
             bricks: this._heurBuildBricks(cols, rows, far),
             ping: { c: 0, r: 0, sc: 0, sr: 0, k: 0, axis: 'h', phase: 0, hot: 0 },
             brickHits: 0, tick: 0, warnHead: false, pingMs: 0,
+            writeCool: 0, notice: 0,
+            sealedDoors: this._heurSealedDoors(goal),
         };
         this._heurLaunchPing();
         // Keep the player in play (PLAYING); the seal (crossBorder) + the ping run in the
@@ -271,61 +278,124 @@ export const EncounterMethods = {
         // intercept dialog's onComplete, so it already has).
     },
 
-    // Build Heur's signature database: a brick band a couple cells in from the far wall,
-    // spanning the cross-axis, plus ONE Heur-signature brick at the REAR line's centre.
-    // Bricks are individual cells {c,r,hp,heur} — orientation-agnostic.
+    // Build Heur's signature database: ONE band of big blocks a couple of cells in from
+    // the far wall, spanning the cross-axis, with Heur's own block at its centre.
     //
-    // depth[0] is the line NEAREST THE FAR WALL, i.e. the deepest from the player — so
-    // Heur has always sat in the last layer, behind everything else. (The old name for it
-    // was `frontDepth`, which read as the opposite and misled two passes of design work.)
+    // BLOCKS ARE HEUR_BLOCK CELLS SQUARE (owner, BUGLOG BL-010: "so that the blocks are
+    // easier to hit"). They were single cells in a two-line comb — forty-six one-cell
+    // targets for a ball that moves a cell at a time. A block is { c, r, w, h, hp, heur }:
+    // (c, r) its top-left cell, w/h its size (absent = 1, which is what the older tests
+    // and any hand-built block still mean).
     _heurBuildBricks(cols, rows, far) {
         const bricks = [];
-        const g = this.gridSize;
+        const S = this.HEUR_BLOCK, pitch = S + this.HEUR_GAP;
         const horizontal = (far === 'left' || far === 'right');
-        // the two "depth" lines just inside the far wall
-        const depth = far === 'right' ? [cols - 3, cols - 4]
-                    : far === 'left'  ? [2, 3]
-                    : far === 'down'  ? [rows - 3, rows - 4]
-                    :                   [2, 3]; // up
-        const crossLo = 2, crossHi = (horizontal ? rows : cols) - 3;
-        const crossMid = Math.floor((horizontal ? rows : cols) / 2);
-        // NEVER SPAWN A BRICK ON THE WORM. The intercept fires from crossBorder, so at
-        // this instant your head is at the far wall and your body trails back through
-        // exactly the rows the band wants. Bricks are solid now (head contact is a wall
-        // touch), so materialising one around your body would entomb you — an unavoidable
-        // death on the first move. The gaps it leaves read as displaced signatures.
-        const onWorm = (c, r) => this.snake.body.some(s => s.x === c * g && s.y === r * g);
-        for (const d of depth) {
-            for (let x = crossLo; x <= crossHi; x += 2) {
-                const c = horizontal ? d : x;
-                const r = horizontal ? x : d;
-                if (onWorm(c, r)) continue;
-                bricks.push({ c, r, hp: 1, heur: false });
-            }
+        const span = horizontal ? rows : cols;   // the axis the band runs along
+        const deep = horizontal ? cols : rows;   // the axis you approach it on
+        const d0 = (far === 'right' || far === 'down') ? deep - 2 - S : 2;
+        // Heur sits dead centre; the database flanks him at the block pitch, as far as
+        // whole blocks fit inside the wall ring.
+        const mid = Math.floor(span / 2) - Math.floor(S / 2);
+        const slots = [];
+        for (let x = mid; x >= 2; x -= pitch) slots.unshift(x);
+        for (let x = mid + pitch; x + S <= span - 2; x += pitch) slots.push(x);
+        const at = (x) => (horizontal ? { c: d0, r: x } : { c: x, r: d0 });
+        // NEVER SPAWN A BLOCK ON THE WORM — or in the cells it is about to drive into.
+        // The intercept fires from the room crossing, so the body is still trailing in
+        // through a doorway; entering from the far side puts the head right under the
+        // band. Blocks are solid (head contact is a wall touch), so one materialising
+        // around you would be an unavoidable death. The gaps read as displaced signatures.
+        const clear = (x) => this._heurSpotClear(at(x).c, at(x).r, S, S, 1);
+        // Heur first: he is the win condition, so he takes the free slot nearest centre.
+        const heurSlot = [...slots].sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid)).find(clear);
+        for (const x of slots) {
+            const isHeur = x === (heurSlot === undefined ? mid : heurSlot);
+            if (!isHeur && !clear(x)) continue;
+            bricks.push({ ...at(x), w: S, h: S, hp: isHeur ? this.HEUR_SEALS : 1, heur: isHeur });
         }
-        // Heur's own signature — centre of the REAR line, behind the database. He is
-        // placed AFTER the comb, so he needs the same keep-off-the-worm guard: he is the
-        // win condition AND he is solid, so materialising him around a segment would both
-        // entomb you and put the objective inside your own body. If the centre is taken,
-        // he slides along the rear line to the nearest free cell.
-        const rearDepth = depth[0];
-        let cross = crossMid;
-        const crossSpan = (horizontal ? rows : cols);
-        for (let d = 0; d < crossSpan; d++) {
-            const cand = [crossMid - d, crossMid + d].find(x => {
-                if (x < crossLo || x > crossHi) return false;
-                const c = horizontal ? rearDepth : x;
-                const r = horizontal ? x : rearDepth;
-                return !onWorm(c, r);
-            });
-            if (cand !== undefined) { cross = cand; break; }
-        }
-        const hc = horizontal ? rearDepth : cross;
-        const hr = horizontal ? cross : rearDepth;
-        const existing = bricks.find(b => b.c === hc && b.r === hr);
-        if (existing) { existing.heur = true; existing.hp = this.HEUR_SEALS; }
-        else bricks.push({ c: hc, r: hr, hp: this.HEUR_SEALS, heur: true });
         return bricks;
+    },
+
+    // Is a w x h block at (c, r) clear of the worm — every segment, with `pad` cells of
+    // margin, plus the next `lane` cells the head is about to drive down?
+    _heurSpotClear(c, r, w, h, pad = 0, lane = 8) {
+        const g = this.gridSize;
+        const inside = (x, y) => x >= c - pad && x < c + w + pad && y >= r - pad && y < r + h + pad;
+        if (this.snake.body.some(s => inside(s.x / g, s.y / g))) return false;
+        const d = this.input.direction, hd = this.snake.head;
+        const dx = Math.sign(d.x), dy = Math.sign(d.y);
+        if (dx !== 0 || dy !== 0) {
+            for (let n = 1; n <= lane; n++) if (inside(hd.x / g + dx * n, hd.y / g + dy * n)) return false;
+        }
+        return true;
+    },
+
+    // The block covering cell (c, r), if any. `solidOnly` skips one still being written.
+    _heurBrickAt(c, r, solidOnly = true) {
+        return this.heur.bricks.find(b => (!solidOnly || !(b.forming > 0))
+            && c >= b.c && c < b.c + (b.w || 1) && r >= b.r && r < b.r + (b.h || 1));
+    },
+
+    // THE DELETION PROTOCOL (owner, BUGLOG BL-010 C). A scan that reaches the FAR wall got
+    // past you and past the database: nothing blocked it. Heur answers by writing one
+    // more signature block somewhere on the field. So the database you break is also the
+    // door you open for him — an unblocked ping makes the room smaller.
+    //
+    // What keeps that inside the law (no unavoidable death, telegraph before lethal):
+    //   * a written block is an OUTLINE first (HEUR_FORM_STEPS of the ping's own clock)
+    //     and does not set while the worm or the ping is inside it;
+    //   * it never lands on the worm, beside it, or in the lane the head is driving down;
+    //   * blocks keep HEUR_GAP cells between them, so there is always a way round;
+    //   * nothing is written near the retreat door — REAR EGRESS REMAINS OPEN stays true;
+    //   * at most HEUR_WRITE_MAX are alive at once.
+    _heurWrite() {
+        const h = this.heur;
+        if (!h || h.writeCool > 0) return;
+        h.writeCool = this.HEUR_WRITE_COOL;
+        const u = this.state.unlocked;
+        // He says it once, in the terminal (which stops the fight so it can be read).
+        // After that the ribbon carries it — a log per block would freeze every volley.
+        if (!u.heurDeletionTold) { u.heurDeletionTold = true; this.narrative.printMessage(HEUR.deletion); }
+        const spot = this._heurWriteSpot();
+        if (!spot) return;
+        const S = this.HEUR_BLOCK;
+        h.bricks.push({ c: spot.c, r: spot.r, w: S, h: S, hp: 1, heur: false, written: true, forming: this.HEUR_FORM_STEPS });
+        h.notice = 14; // ping steps the ribbon holds the notice (~2s)
+        this.audio.playMaterialize();
+    },
+
+    _heurWriteSpot() {
+        const h = this.heur;
+        if (h.bricks.filter(b => b.written).length >= this.HEUR_WRITE_MAX) return null;
+        const S = this.HEUR_BLOCK, G = this.HEUR_GAP, keep = 5;
+        const lo = { c: 2, r: 2 }, hi = { c: h.cols - 2 - S, r: h.rows - 2 - S };
+        if (h.goal === 'down') hi.r -= keep; else if (h.goal === 'up') lo.r += keep;
+        else if (h.goal === 'right') hi.c -= keep; else lo.c += keep;
+        if (hi.c < lo.c || hi.r < lo.r) return null;
+        for (let n = 0; n < 40; n++) {
+            const c = lo.c + Math.floor(Math.random() * (hi.c - lo.c + 1));
+            const r = lo.r + Math.floor(Math.random() * (hi.r - lo.r + 1));
+            const crowded = h.bricks.some(b => c < b.c + (b.w || 1) + G && c + S + G > b.c
+                && r < b.r + (b.h || 1) + G && r + S + G > b.r);
+            if (crowded || !this._heurSpotClear(c, r, S, S, 2)) continue;
+            return { c, r };
+        }
+        return null;
+    },
+
+    // The doors Heur has sealed for the fight: every door of the bay except the one you
+    // came in by. Collision already treats them as a non-lethal bonk (_ringGuard); this
+    // is so the Renderer can SHOW that (owner, BL-010 B). A hidden Scanner door gets no
+    // barrier — a plate over it would point straight at it.
+    _heurSealedDoors(goal) {
+        const rx = this.worldManager.currentRoomX, ry = this.worldManager.currentRoomY;
+        const out = [];
+        for (const dir of ['up', 'down', 'left', 'right']) {
+            if (dir === goal) continue;
+            const wp = this.worldManager.getWeakPoint(rx, ry, dir);
+            if (wp && this.worldManager.isWeakPointRevealed(rx, ry, dir)) out.push({ dir, start: wp.start, end: wp.end });
+        }
+        return out;
     },
 
     // Launch the ping from just in front of the bricks, heading toward the player (the
@@ -335,12 +405,13 @@ export const EncounterMethods = {
         const horizontal = (h.far === 'left' || h.far === 'right');
         const toGoalC = h.goal === 'left' ? -1 : h.goal === 'right' ? 1 : 0;
         const toGoalR = h.goal === 'up' ? -1 : h.goal === 'down' ? 1 : 0;
+        const front = 2 + this.HEUR_BLOCK + 1; // one clear cell in front of the band
         if (horizontal) {
-            h.ping.c = h.far === 'right' ? h.cols - 6 : 5;
+            h.ping.c = h.far === 'right' ? h.cols - 1 - front : front;
             h.ping.r = Math.floor(h.rows / 2);
             h.ping.sc = toGoalC; h.ping.sr = 1;
         } else {
-            h.ping.r = h.far === 'down' ? h.rows - 6 : 5;
+            h.ping.r = h.far === 'down' ? h.rows - 1 - front : front;
             h.ping.c = Math.floor(h.cols / 2);
             h.ping.sr = toGoalR; h.ping.sc = 1;
         }
@@ -381,6 +452,15 @@ export const EncounterMethods = {
         h.pingMs = 0;
         h.tick++;
         if (h.ping.hot > 0) h.ping.hot--; // the signature cools as it travels
+        if (h.writeCool > 0) h.writeCool--;
+        if (h.notice > 0) h.notice--;
+        // A written block sets when its outline has run down — and not before the worm
+        // and the ping are both out of it (it holds at the last step until they are).
+        for (const b of h.bricks) {
+            if (!(b.forming > 0)) continue;
+            const pingIn = h.ping.c >= b.c && h.ping.c < b.c + b.w && h.ping.r >= b.r && h.ping.r < b.r + b.h;
+            if (b.forming > 1 || (!pingIn && this._heurSpotClear(b.c, b.r, b.w, b.h, 0, 2))) b.forming--;
+        }
         {
             if (this._heurPingStep()) return; // the win consumed the fight
         }
@@ -404,8 +484,12 @@ export const EncounterMethods = {
     // would make the win condition silently unreachable while you stood on him.
     _heurClassify(c, r) {
         const h = this.heur, g = this.gridSize;
-        if (c < 0 || c >= h.cols || r < 0 || r >= h.rows) return { wall: true };
-        const brick = h.bricks.find(b => b.c === c && b.r === r);
+        // (`side` names WHICH wall — the far one triggers the Deletion Protocol.)
+        if (c < 0) return { wall: true, side: 'left' };
+        if (c >= h.cols) return { wall: true, side: 'right' };
+        if (r < 0) return { wall: true, side: 'up' };
+        if (r >= h.rows) return { wall: true, side: 'down' };
+        const brick = this._heurBrickAt(c, r);
         if (brick && brick.heur) return { brick };
         const px = c * g, py = r * g;
         if (this.snake.head.x === px && this.snake.head.y === py) return { head: true };
@@ -497,7 +581,9 @@ export const EncounterMethods = {
             this.audio.playDoot();
             return;
         }
-        // wall: a soft tick (no effect)
+        // A wall is a soft tick — except the FAR one: a scan that got that deep was not
+        // blocked by anything, and Heur writes it down (see _heurWrite).
+        if (cell.wall && cell.side === h.far) this._heurWrite();
     },
 
     // Head into a brick — Heur's or an ordinary signature — is a WALL TOUCH (owner).
@@ -508,7 +594,7 @@ export const EncounterMethods = {
         if (!h || !h.bricks.length) return false;
         const g = this.gridSize;
         const hd = this.snake.head;
-        if (!h.bricks.some(b => b.c * g === hd.x && b.r * g === hd.y)) return false;
+        if (!this._heurBrickAt(hd.x / g, hd.y / g)) return false;
         this.die('heur', { steppedOn: true }); // the head is ON the brick: a bounce backs it out
         return true;
     },
@@ -538,8 +624,9 @@ export const EncounterMethods = {
             cols: h.cols, rows: h.rows, far: h.far, goal: h.goal,
             // dc/dr are the ping's CURRENT step (its notch), derived from the pattern.
             ping: (() => { const [dc, dr] = this._heurStepVec(); return { c: h.ping.c, r: h.ping.r, dc, dr, hot: h.ping.hot }; })(),
-            bricks: h.bricks.map(b => ({ c: b.c, r: b.r, heur: b.heur, hp: b.hp })),
+            bricks: h.bricks.map(b => ({ c: b.c, r: b.r, w: b.w || 1, h: b.h || 1, heur: b.heur, hp: b.hp, forming: b.forming > 0 })),
             bricksLeft: h.bricks.length, warnHead: h.warnHead,
+            sealedDoors: h.sealedDoors || [],
             seals: (h.bricks.find(b => b.heur) || { hp: 0 }).hp, // the real objective readout
         };
     },
@@ -933,8 +1020,8 @@ export const EncounterMethods = {
         return true;
     },
 
-    // Encounter status -> the BOTTOM RIBBON (owner: no boss-room overlay on the play
-    // space). Gate's live citation, or Heur's remaining signatures. DOM writes only on
+    // Encounter status -> a RIBBON (owner: no boss-room overlay on the play space). The
+    // top one's centre, since BL-015 — see #boss-status in style.css. Gate's live citation, or Heur's remaining signatures. DOM writes only on
     // change; hidden when no encounter owns it.
     refreshBossStatus() {
         const el = document.getElementById('boss-status');
@@ -946,7 +1033,10 @@ export const EncounterMethods = {
             const hb = this.heur.bricks.find(b => b.heur);
             const seals = hb ? hb.hp : 0;
             const armed = this.heur.ping.hot > 0 ? 'ARMED' : 'COLD';
-            txt = `DECONTAMINATION — ${armed}\nHEUR SEALS: ${'#'.repeat(seals)}${'-'.repeat(Math.max(0, this.HEUR_SEALS - seals))}`;
+            // (A block just written takes the top line for a couple of seconds — the
+            // Deletion Protocol's notice, every time after the first. See _heurWrite.)
+            const top = this.heur.notice > 0 ? HEUR.deletionNotice : `DECONTAMINATION — ${armed}`;
+            txt = `${top}\nHEUR SEALS: ${'#'.repeat(seals)}${'-'.repeat(Math.max(0, this.HEUR_SEALS - seals))}`;
             heur = true;
         } else {
             const c = this._citationLabel();
@@ -996,59 +1086,75 @@ export const EncounterMethods = {
     //
     // Both characters use the verb they already own — Gate rewrites the room, Denny
     // stamps — and the kill is Denny's, exactly as before, but staged where you can see it.
-    get FINALE_WALL_TICKS() { return 6; },   // move-ticks per row of advance
-    get FINALE_SPAWN_TICKS() { return 22; }, // move-ticks between new walls
+    // THE WALLS RUN ON GATE'S CLOCK, NOT YOURS (owner, BUGLOG BL-011 A). They used to ride
+    // the move-tick, so a wall marched every 180ms at gear 3 and every 600ms at gear 0 —
+    // the fight got harder exactly as fast as you tried to win it. Same mistake Heur's
+    // ping and the ambient movers had, same fix: a millisecond clock of their own.
+    get FINALE_MARCH_MS() { return 450; },   // ms per row of advance
+    get FINALE_SPACING() { return 6; },      // rows between one wall and the next (BL-011 B: was ~3.7)
+    get FINALE_FORM_BEATS() { return 2; },   // march beats a new wall is an outline before it sets
     get FINALE_DENNY_TICKS() { return 4; },  // move-ticks per step of Denny's sweep
 
-    updateGateFinal() {
-        if (this.worldManager.currentRoomX !== 5 || this.worldManager.currentRoomY !== -5) return;
-        if (this.state.unlocked.finaleDone) { this._finale = null; return; }
-        const gate = this.npcs.find(n => n.id === 'gatefinal');
-        if (!gate) return;
-        const g = this.gridSize;
-        const cols = this._cols, rows = this._rows;
-        if (!this._finale) this._finale = { rows: [], t: 0, spawn: this.FINALE_SPAWN_TICKS - 4 };
-        const f = this._finale;
+    // The fight's state, created on first use while it is live (null otherwise).
+    _finaleState() {
+        if (this.worldManager.currentRoomX !== 5 || this.worldManager.currentRoomY !== -5) return null;
+        if (this.state.unlocked.finaleDone) { this._finale = null; return null; }
+        if (!this.npcs.find(n => n.id === 'gatefinal')) return null;
+        // (`beat` starts one short of a spawn: the first wall appears on the first beat.)
+        if (!this._finale) this._finale = { rows: [], ms: 0, beat: this.FINALE_SPACING - 1 };
+        return this._finale;
+    },
 
-        // 0) Walls still EXTRUDING (step 1) count down — before this tick's spawn, so a
-        //    new wall gets its whole interval of warning rather than one tick short.
-        for (const w of f.rows) if (w.forming > 0) w.forming--;
+    // Frame clock (see GameEngine.update): accumulate, and march once per FINALE_MARCH_MS.
+    // At most ONE beat a frame, like Heur's ping — a long frame (a tab coming back) must
+    // not cash in a backlog and run the walls through the room in a single step.
+    updateFinaleWalls(dt) {
+        const f = this._finaleState();
+        if (!f) return;
+        f.ms = (f.ms || 0) + dt;
+        if (f.ms < this.FINALE_MARCH_MS) return;
+        f.ms = 0;
+        this._finaleWallBeat();
+    },
 
-        // 1) Gate extrudes a new wall at the north edge, with one or two holes. The holes
-        //    are what keep the squeeze survivable — the room never fully closes.
-        //
-        //    A NEW WALL IS NOT SOLID YET. It is born on Gate's own row (he stands at
-        //    r 2) and used to be lethal on the tick it first existed — and every third
-        //    wall is born on a march tick, so it first appeared one row further south
-        //    with no warning frame at all. Worse, Gate's cell was part of it: stepping
-        //    onto him, which is the WIN, was a wall death on roughly one tick in eleven
-        //    (the move-tick resolves walls before bumps). Same class as the Override's
-        //    ring, same fix: nothing may be lethal on the tick it first becomes visible.
-        //    For its first FINALE_WALL_TICKS it is a hollow outline (Renderer) that
-        //    blocks nothing. The march period is that same constant, so by the time it
-        //    sets it has always stepped off his row — the door he holds is never walled.
-        f.spawn++;
-        if (f.spawn >= this.FINALE_SPAWN_TICKS) {
-            f.spawn = 0;
+    // ONE BEAT of Gate's walls: every wall steps a row south, the oldest dissolve at the
+    // entry wall (they have done their pushing, and the south end must not silt up), and
+    // every FINALE_SPACING beats he extrudes a new one with one or two holes — the holes
+    // are what keep the squeeze survivable; the room never fully closes.
+    //
+    // A NEW WALL IS NOT SOLID YET. It is born on Gate's own row as a hollow outline
+    // (Renderer) that blocks nothing, and stays one for FINALE_FORM_BEATS — so it sets
+    // two rows clear of him, with the outline having spent a full beat on the row right
+    // above wherever it lands. Nothing here is lethal on the beat it first appears, and
+    // the two rows in front of the door he holds are never walled.
+    _finaleWallBeat() {
+        const f = this._finaleState();
+        if (!f) return;
+        for (const w of f.rows) { w.r++; if (w.forming > 0) w.forming--; }
+        f.rows = f.rows.filter(w => w.r < this._rows - 2);
+        f.beat = (f.beat || 0) + 1;
+        if (f.beat >= this.FINALE_SPACING) {
+            f.beat = 0;
             const holeCount = 1 + Math.floor(Math.random() * 2);
             const holes = [];
             for (let i = 0; i < holeCount; i++) {
-                holes.push(2 + Math.floor(Math.random() * Math.max(1, cols - 5)));
+                holes.push(2 + Math.floor(Math.random() * Math.max(1, this._cols - 5)));
             }
-            f.rows.push({ r: 2, holes, forming: this.FINALE_WALL_TICKS });
+            f.rows.push({ r: 2, holes, forming: this.FINALE_FORM_BEATS });
             this.audio.playMaterialize(); // the room grows another rule
         }
+        this._finaleCrush();
+    },
 
-        // 2) The walls march south. Any that reach the entry wall dissolve (they've done
-        //    their pushing) so the south end can't silt up permanently.
-        f.t++;
-        if (f.t >= this.FINALE_WALL_TICKS) {
-            f.t = 0;
-            for (const w of f.rows) w.r++;
-            f.rows = f.rows.filter(w => w.r < rows - 2);
-        }
+    // Move-tick half of the fight: Denny's sweep and Gate's shadow. (The walls are
+    // updateFinaleWalls — their own clock.)
+    updateGateFinal() {
+        if (!this._finaleState()) return;
+        const gate = this.npcs.find(n => n.id === 'gatefinal');
+        const g = this.gridSize;
+        const cols = this._cols;
 
-        // 3) Denny SNAKES the floor. He sweeps boustrophedon — left to right, up a row,
+        // Denny SNAKES the floor. He sweeps boustrophedon — left to right, up a row,
         //    right to left, up a row — laying a DENIED behind every step, so the room
         //    fills from the south edge northward. Deliberately SLOW (one step per
         //    FINALE_DENNY_TICKS): a full sweep is minutes of stalling, so the squeeze is
@@ -1097,7 +1203,7 @@ export const EncounterMethods = {
             if (!taken) this.stamps.push({ x: prev.x, y: prev.y, ttl: 9999, denied: true });
         }
 
-        // 4) Gate holds the door, shadowing your column — the thing you're being pushed at.
+        // Gate holds the door, shadowing your column — the thing you're being pushed at.
         if (gate.stun > 0) { gate.stun--; return; }
         const midX = Math.floor(this.canvas.width / 2 / g) * g;
         const hx = Math.max(midX - 4 * g, Math.min(midX + 4 * g, this.snake.head.x));
@@ -1109,7 +1215,7 @@ export const EncounterMethods = {
 
     // The live cells of Gate's advancing walls (collision + render). By default the
     // SOLID ones; `forming = true` returns the walls still extruding instead (render
-    // only — an outline that blocks nothing; see updateGateFinal step 1).
+    // only — an outline that blocks nothing; see _finaleWallBeat).
     //
     // Gate's own cell is never part of a wall, whatever the tuning: reaching him is how
     // the fight is won, so the one cell that ends it can never also be the one that
@@ -1140,6 +1246,55 @@ export const EncounterMethods = {
         if (!this._finaleWallCells().some(c => c.x === h.x && c.y === h.y)) return false;
         this.die('finale', { steppedOn: true }); // the head is ON the wall: a bounce backs it out
         return true;
+    },
+
+    // ...AND A WALL INTO THE HEAD IS THE SAME HIT (owner, BUGLOG BL-012/013).
+    //
+    // The walls only ever checked one direction: the head stepping onto them. A wall
+    // stepping onto the HEAD was nothing at all — it simply passed over you. So a worm
+    // heading north on a march beat swapped places with the wall in front of it, a worm
+    // that stood still was walked over by every wall in the room, and after any hit the
+    // next march put you INSIDE the layer, where one tap forward was out the far side.
+    // That is the whole "brute force", and it is also why running out of Data never
+    // killed: the walls were not touching you. Now the wall is solid both ways.
+    //
+    // A hit you can pay for (Crumple) SHOVES you — out of the wall, on its south side,
+    // the side you were on. You never come out north of a wall that hit you. With
+    // nothing to shed it is a death, like every other wall in the game.
+    _finaleCrush() {
+        const hd = this.snake.head;
+        if (!this._finaleWallCells().some(c => c.x === hd.x && c.y === hd.y)) return false;
+        const row = hd.y;
+        this.die('finale', { afterBounce: () => this._finaleShove(row) });
+        return true;
+    },
+
+    // Put a head that a wall has just rolled onto back on the floor south of it: the
+    // nearest free cell in the next row, same column first. If that whole row is shut
+    // (Denny has stamped it solid from behind) the WALL gives instead — Gate's rule
+    // cannot close on Denny's paperwork, and the worm is never left inside a block.
+    _finaleShove(row) {
+        const g = this.gridSize, hd = this.snake.head;
+        const y = row + g;
+        const walls = this._finaleWallCells();
+        const free = (x, yy) => x >= this.ringLeft && x < this.ringRight && yy >= this.ringTop && yy < this.ringBottom
+            && !walls.some(c => c.x === x && c.y === yy)
+            && !(this.obstacles || []).some(o => o.x === x && o.y === yy)
+            && !(this.stamps || []).some(s => s.x === x && s.y === yy)
+            && !this.npcs.some(n => n.x === x && n.y === yy);
+        let dest = null;
+        for (let d = 0; d < this._cols && dest === null; d++) {
+            for (const x of [hd.x - d * g, hd.x + d * g]) if (free(x, y)) { dest = x; break; }
+        }
+        if (dest === null) {
+            this._finale.rows = this._finale.rows.filter(w => w.r * g !== row);
+            return;
+        }
+        this.snake.body = [{ x: dest, y }];
+        // Away from the wall — or along it, if the floor south is already shut.
+        const away = [{ x: 0, y: g }, { x: -g, y: 0 }, { x: g, y: 0 }].find(v => free(dest + v.x, y + v.y)) || { x: 0, y: g };
+        this.input.direction = { ...away };
+        this.input.nextDirection = { ...away };
     },
 
     // The paradox fires: Gate steps onto the corrupted cell his own rule forbade.

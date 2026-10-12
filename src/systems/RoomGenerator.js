@@ -1,5 +1,6 @@
 import { NPC } from '../entities/NPC.js';
 import { Glitch } from '../entities/Glitch.js';
+import { RESIDENT_CLUES, KEY_ROOMS, LOCKED_ROOMS, softwareInRoom } from '../content/items.js';
 import { DENNY_INTRO, LOCALHOST_SIGN, LOCALHOST_CITIZENS, GATE_INTRO, CADENZA_SCENE, CACHE_HOME_SCENE,
          WILDS_CITIZENS, LORE_FRAGS, BOOTH_LORE, ROM_VAULT, REFUGEES, QUANTCY, INTAKE } from '../content/dialogue.js';
 
@@ -12,11 +13,10 @@ const GROWTH_CACHE_ROOMS = new Set(['7,-3', '9,1', '3,5', '11,-1']);
 // Wilds-found UI / Pause-Menu utility modules, keyed by 'x,y' room. Each grants a HUD or
 // annotation tool (see Game.npcUiModule). Suppressed once picked up (its room key is in
 // unlocked.modulesFound), so it never respawns.
-// {2,2} is REDLINE now (the gear meter itself became default-on with driving — a lethal
-// gauge could not stay hidden behind optional exploration, §2.6). {0,5} sits inside a
-// scanner pocket — the sweep-then-breach verb's first prize.
+// {2,2} held REDLINE until BL-014: Redline is a disk in Localhost now, fitted by 2-Bit
+// (content/items.js). A file that had already collected it there keeps it (applySave).
+// {0,5} sits inside a scanner pocket — the sweep-then-breach verb's first prize.
 const WILDS_MODULES = {
-    '2,2':  'redline',      // gear-meter enhancement: numeric speed-limit readout
     '8,2':  'coordReadout', // HUD sector-address readout
     '3,-3': 'mapPins',      // the Pause-Menu annotation tool + the first pin shape
     '2,-4': 'pinShape',     // an extra pin shape
@@ -47,6 +47,11 @@ export function classifyRoomBeyond(roomX, roomY, worldManager, stateUnlocked, ca
     // Fixed story rooms that aren't landmark-registered.
     if (['0,0', '1,0', '3,0', '5,0', '5,-1', '5,-2', '5,-3', '5,-5', '10,5', '1,-5'].includes(key)) return 'landmark';
     if (WILDS_MODULES[key] && !((stateUnlocked && stateUnlocked.modulesFound) || []).includes(key)) return 'module';
+    // An install disk or a key still lying there reads the same as any other pickup.
+    const soft = softwareInRoom(key);
+    if (soft && key !== '5,0' && !((stateUnlocked && stateUnlocked.softwareFound) || []).includes(soft)) return 'module';
+    if (KEY_ROOMS.includes(key) && !((stateUnlocked && stateUnlocked.keysFound) || []).includes(key)) return 'module';
+    if (LOCKED_ROOMS[key] === 'vault') return 'cache';
     if (GROWTH_CACHE_ROOMS.has(key) || key === '8,-5') return 'cache';
     if (LORE_FRAGS[key]) return 'lore';
     if (WILDS_CITIZENS[key]) return 'someone';
@@ -146,7 +151,17 @@ export class RoomGenerator {
             const freed = Math.min((stateUnlocked && stateUnlocked.refugeesFreed) || 0, homes.length);
             for (let i = 0; i < freed; i++) {
                 const t = homes[i];
-                npcs.push(new NPC(t.c * this.gridSize, t.r * this.gridSize, this.gridSize, 'citizen', t.lines));
+                const citizen = new NPC(t.c * this.gridSize, t.r * this.gridSize, this.gridSize, 'citizen', t.lines);
+                citizen.clue = RESIDENT_CLUES[i]; // the disk this one knows about (npcs.npcCitizen)
+                npcs.push(citizen);
+            }
+            // THE REDLINE DISK lies in town, east of the sign (2-Bit's stall mirrors it on
+            // the west) — the one piece of software you do not have to go looking for.
+            if (!((stateUnlocked && stateUnlocked.softwareFound) || []).includes('redline')) {
+                const disk = new NPC((Math.floor(this.cols / 2) + 4) * this.gridSize,
+                    Math.floor(this.rows / 2) * this.gridSize, this.gridSize, 'software', []);
+                disk.soft = 'redline';
+                npcs.push(disk);
             }
         } else if (roomX === 3 && roomY === 0) {
             // Gate Encounter Room. He spawns ONLY until his scene has resolved: the
@@ -242,6 +257,31 @@ export class RoomGenerator {
             npc.grant = WILDS_MODULES[`${roomX},${roomY}`];
             npc.roomKey = `${roomX},${roomY}`;
             npcs.push(npc);
+        } else if (softwareInRoom(`${roomX},${roomY}`)) {
+            // AN INSTALL DISK (content/items.js) — one of 2-Bit's upgrades, lying where
+            // somebody left it. An otherwise empty room: the disk is the room. Gone once
+            // picked up (softwareFound), like every durable find.
+            const id = softwareInRoom(`${roomX},${roomY}`);
+            if (!((stateUnlocked && stateUnlocked.softwareFound) || []).includes(id)) {
+                const disk = new NPC(Math.floor(this.cols * 0.45) * this.gridSize,
+                    Math.floor(this.rows * 0.4) * this.gridSize, this.gridSize, 'software', []);
+                disk.soft = id;
+                npcs.push(disk);
+            }
+        } else if (KEY_ROOMS.includes(`${roomX},${roomY}`)) {
+            // A KEY. One per room, and it does not come back (keysFound).
+            if (!((stateUnlocked && stateUnlocked.keysFound) || []).includes(`${roomX},${roomY}`)) {
+                const key = new NPC(Math.floor(this.cols * 0.6) * this.gridSize,
+                    Math.floor(this.rows * 0.6) * this.gridSize, this.gridSize, 'key', []);
+                key.roomKey = `${roomX},${roomY}`;
+                npcs.push(key);
+            }
+        } else if (LOCKED_ROOMS[`${roomX},${roomY}`] === 'vault') {
+            // A LOCKED VAULT — what a key buys. Three growth caches in a row; like every
+            // cache they refill with the run (see GROWTH_CACHE_ROOMS below).
+            for (const dc of [-3, 0, 3]) {
+                npcs.push(new NPC(cx + dc * this.gridSize, cy, this.gridSize, 'datacache', []));
+            }
         } else if (GROWTH_CACHE_ROOMS.has(`${roomX},${roomY}`)) {
             // A growth cache — one-bite mass payout, off the spine. Exploration = length.
             // NO durable gate, deliberately (owner): caches regenerate with the run, so a

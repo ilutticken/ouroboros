@@ -1,0 +1,47 @@
+// WHERE THINGS ARE — install disks, keys and locked rooms, as data (BUGLOG BL-014/016).
+//
+// The game "failed to reward exploration enough" (owner): everything 2-Bit sold was on his
+// shelf the moment you reached Localhost, so the Wilds held leads, lore and mass but no
+// reason to go and look. Now his shelf is a list of what he can FIT, and the Wilds hold
+// what he fits. Rooms are 'x,y' sector keys (north is negative y); every one of them is
+// an otherwise-empty room on the 12 x 11 map, reachable from the Hub through ordinary
+// visible doors (tests/Round6.test.js checks that against the real door graph, because
+// the graph is a hash and nothing else would notice a room silently going unreachable).
+
+// INSTALL DISKS. Pick one up, carry it to 2-Bit, pay his fitting fee.
+//   room: where the disk lies. Redline's is IN Localhost — the loop taught where it is safe.
+export const SOFTWARE = {
+    redline:            { name: 'Redline',             room: '5,0' },
+    crumple:            { name: 'Crumple Buffer',      room: '6,1' },   // 2 sectors from town
+    pivot:              { name: 'Pivot Override',      room: '3,-2' },  // 4 — the dead end above Gate's post
+    dataCompression:    { name: 'Data Compression',    room: '8,-2' },  // 5 — the room behind Quantcy's bank
+    scanner:            { name: 'Topology Scanner',    room: '9,3' },   // 7 — next door to Cadenza
+    reinforcedSegments: { name: 'Reinforced Segments', room: '10,-2' }, // 9 — far east, toward Nibble
+    lockMap:            { name: 'Lock Ledger',         room: '2,-1' },  // behind the first locked door
+};
+
+// The five disks the people of Localhost know about, in the order they come home: the
+// i-th resident you free knows where the i-th of these is (see SOFTWARE_CLUES). Nearest
+// first, with the Scanner pulled forward — it is the one the story eventually needs.
+export const RESIDENT_CLUES = ['crumple', 'scanner', 'pivot', 'dataCompression', 'reinforcedSegments'];
+
+// KEYS. One per room, gone for good once taken. Any key fits any lock.
+export const KEY_ROOMS = ['4,-2', '8,1', '9,-1', '2,2']; // ({2,2} was Redline's room: the west keeps a find)
+
+// LOCKED ROOMS — dead ends whose only door takes a key (WorldManager locks every door a
+// listed room has). Never a room anything else depends on: locking one can strand
+// nothing but its own prize.
+//   'software' — holds the disk whose SOFTWARE.room names it (the Lock Ledger).
+//   'vault'    — three growth caches; like every cache they refill with the run, so a
+//                key spent here is a standing source of mass, not a one-off.
+export const LOCKED_ROOMS = {
+    '2,-1': 'software',
+    '7,2':  'vault',
+    '11,1': 'vault',
+    '4,5':  'vault',
+};
+
+/** The id of the disk that lies in room `key`, or null. */
+export function softwareInRoom(key) {
+    return Object.keys(SOFTWARE).find(id => SOFTWARE[id].room === key) || null;
+}

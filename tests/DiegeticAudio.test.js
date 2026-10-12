@@ -2083,13 +2083,13 @@ describe('Save files — 3 slots, New Game / Load', () => {
         const b = newGame();
         b.state.unlocked.mapModule = true;        // live in-session progress...
         b.state.unlocked.biteDroppedOff = true;
-        b._guided.add('8,3');                     // ...and a fired guidance one-shot
+        b.state.unlocked.guidedSectors.push('3,0'); // ...and a route log this run heard
         // An older save blob that predates those flags (they aren't present).
         b.applySave({ v: 1, unlocked: { tailRider: true } });
         expect(b.state.unlocked.mapModule).toBe(false);      // reset to default
         expect(b.state.unlocked.biteDroppedOff).toBe(false);
         expect(b.state.unlocked.tailRider).toBe(true);       // the saved value IS applied
-        expect(b._guided.has('8,3')).toBe(false);            // guidance memory cleared
+        expect(b.state.unlocked.guidedSectors).toEqual([]);  // the FILE never heard it
     });
 
     it('Cache title cameo: walk-on -> dialog window -> pop-back typo gag -> one-time', () => {
@@ -2542,7 +2542,8 @@ describe('Data = segments (economy coupling)', () => {
         game.state.score = 100;
         game.snake.body = [];
         for (let i = 0; i < 40; i++) game.snake.body.push({ x: 20 + i * 10, y: 20 });
-        const pivot = game.shopManager.items[0]; // pivot, price 10
+        const pivot = game.shopManager.items.find(i => i.name === 'Pivot Override'); // fitting fee 10
+        game.state.unlocked.softwareFound = ['pivot'];   // (you have brought him the disk)
         const len0 = game.snake.body.length, score0 = game.state.score;
         game.shopManager.purchase(pivot);
         expect(game.state.upgrades.pivot).toBe(true);

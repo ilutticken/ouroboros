@@ -238,7 +238,8 @@ describe('Boot + draw smoke (every state renders without throwing)', () => {
         g2.worldManager.currentRoomX = 5; g2.worldManager.currentRoomY = -5;
         g2.apple = { x: 300, y: 300 }; g2.glitches = []; g2.obstacles = []; g2.stamps = [];
         g2.npcs = [new NPC(200, 40, 20, 'gatefinal', []), new NPC(200, 340, 20, 'dennyfinal', [])];
-        for (let i = 0; i < 40; i++) { g2._tick++; g2.updateGateFinal(); g2.draw(); }
+        g2.snake.body = [{ x: 60, y: 360 }]; // out of the walls' reach — they are solid both ways now
+        for (let i = 0; i < 40; i++) { g2._tick++; g2.updateGateFinal(); g2._finaleWallBeat(); g2.draw(); }
         expect(g2.state.finaleWalls.length).toBeGreaterThan(0);
     });
 
