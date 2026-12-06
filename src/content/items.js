@@ -31,14 +31,15 @@ export const KEY_ROOMS = ['4,-2', '8,1', '9,-1', '2,2']; // ({2,2} was Redline's
 // LOCKED ROOMS — dead ends whose only door takes a key (WorldManager locks every door a
 // listed room has). Never a room anything else depends on: locking one can strand
 // nothing but its own prize.
-//   'software' — holds the disk whose SOFTWARE.room names it (the Lock Ledger).
-//   'vault'    — three growth caches; like every cache they refill with the run, so a
-//                key spent here is a standing source of mass, not a one-off.
+//   'software'    — holds the disk whose SOFTWARE.room names it (the Lock Ledger).
+//   'vault'       — municipal bullion reserve: three growth caches (refill per run).
+//   'studiovault' — Soundstage Prop Vault: 4-cache speaker stack + Cadenza's stage rider.
+//   'evidence'    — Confiscated Firewall Evidence Locker: extra Pin Shape + 2 caches + log.
 export const LOCKED_ROOMS = {
     '2,-1': 'software',
     '7,2':  'vault',
-    '11,1': 'vault',
-    '4,5':  'vault',
+    '11,1': 'studiovault',
+    '4,5':  'evidence',
 };
 
 /** The id of the disk that lies in room `key`, or null. */

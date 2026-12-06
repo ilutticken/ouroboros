@@ -1,4 +1,7 @@
 import { HUSH_LABELS } from '../content/dialogue.js';
+import { SOFTWARE, KEY_ROOMS } from '../content/items.js';
+import { REFUGEE_ROOMS } from '../systems/RoomGenerator.js';
+import { drawCardMatch, drawDeckEditor, drawLogArchive } from './CardRenderer.js';
 
 // The era palettes (§2 "X-Bit Neon"): the Beat-8 reboot doubles the palette — same
 // room, drawn beautiful. 8-bit is the original monochrome-neon; 16-bit deepens the
@@ -249,6 +252,12 @@ export class Renderer {
             // rooms near her sealed sector the wall(s) facing her breathe with her tone,
             // stronger the closer you are — so which way to go is also VISIBLE.
             if (state.cadenzaBeacon) this.drawCadenzaPulse(state.cadenzaBeacon, W, H, rm);
+            // Lost Verse's short-range warm-gold dashed shimmer near {10,1} (§2.6 twin).
+            if (state.verseBeacon) this.drawVerseGlint(state.verseBeacon, W, H, rm);
+            // 1-room-out threshold breadcrumbs flanking doorways into Nibble, Quantcy, and Cold Storage.
+            if (worldManager && worldManager.landmarks && worldManager.getWeakPoint) {
+                this.drawLandmarkThresholds(worldManager, W, H);
+            }
             } // end deployT >= 1 (the settled wall and everything that hangs on it)
         }
         
@@ -296,13 +305,45 @@ export class Renderer {
             this.ctx.restore();
         }
 
-        // Draw Obstacles (Solid Green)
-        if (obstacles) {
-            this.ctx.fillStyle = P.obstacle;
-            this.ctx.shadowColor = P.obstacle;
+        // Draw Obstacles — styled by Wilds neighbourhood (§2.6 shape + tint: Firewall
+        // North/West = security visor bar; Sound Wing SE = acoustic baffle slots; Freed
+        // Heap NE = corner weld-rivets; Central Grid = core bevel pip).
+        if (obstacles && obstacles.length) {
+            const orx = worldManager ? worldManager.currentRoomX : (state.roomX || 0);
+            const ory = worldManager ? worldManager.currentRoomY : (state.roomY || 0);
+            const region = (orx <= 5 && ory <= -1) ? 'firewall'
+                : (orx >= 6 && ory >= 1) ? 'soundwing'
+                : (orx >= 9 && ory <= 0) ? 'heap'
+                : 'grid';
+            const baseCol = region === 'firewall' ? '#3ad0ff'
+                : region === 'heap' ? '#5ce0a0'
+                : P.obstacle;
+            const g = this.gridSize;
+            this.ctx.save();
+            this.ctx.fillStyle = baseCol;
+            this.ctx.shadowColor = baseCol;
+            this.ctx.shadowBlur = this._frameGlow(state);
             for (const obs of obstacles) {
                 this.ctx.fillRect(...this._cellRect(obs.x, obs.y, 1, bordersOn));
             }
+            this.ctx.shadowBlur = 0;
+            this.ctx.fillStyle = region === 'firewall' ? '#00284d' : '#042b22';
+            for (const obs of obstacles) {
+                const ox = obs.x, oy = obs.y;
+                if (region === 'firewall') {
+                    this.ctx.fillRect(ox + 3, oy + Math.floor(g * 0.43), g - 6, Math.max(2, Math.round(g * 0.14)));
+                } else if (region === 'soundwing') {
+                    this.ctx.fillRect(ox + Math.floor(g * 0.32), oy + 3, 2, g - 6);
+                    this.ctx.fillRect(ox + Math.floor(g * 0.62), oy + 3, 2, g - 6);
+                } else if (region === 'heap') {
+                    this.ctx.fillRect(ox + 3, oy + 3, 3, 3);
+                    this.ctx.fillRect(ox + g - 6, oy + g - 6, 3, 3);
+                } else {
+                    this.ctx.fillRect(ox + Math.floor(g / 2) - 2, oy + Math.floor(g / 2) - 2, 4, 4);
+                }
+            }
+            this.ctx.restore();
+            this.ctx.shadowBlur = this._frameGlow(state);
         }
 
         // Denny's DENIED stamps — his lagged enforcement hardening your own trail. Amber
@@ -426,6 +467,9 @@ export class Renderer {
                 } else if (npc.id === 'software') {
                     this.ctx.fillStyle = '#8dff7a'; // an INSTALL DISK — 2-Bit's green, paler: his kind of thing, not him
                     this.ctx.shadowColor = '#8dff7a';
+                } else if (npc.id === 'card') {
+                    this.ctx.fillStyle = '#ffd866'; // a BATCH COMPILE punch-card / ROM slip
+                    this.ctx.shadowColor = '#ffd866';
                 } else if (npc.id === 'key') {
                     this.ctx.fillStyle = '#241c00'; // a KEY on a dark plate — the gold glyph carries the light
                     this.ctx.shadowColor = '#ffd24d';
@@ -456,9 +500,19 @@ export class Renderer {
                 } else if (npc.id === 'quantcy') {
                     this.ctx.fillStyle = '#d8b64a'; // banker's brass — a strongbox, not a packet
                     this.ctx.shadowColor = '#d8b64a';
-                } else if (npc.id === 'commons' || npc.id === 'minegate') {
-                    this.ctx.fillStyle = '#4a5a50'; // weathered structure-grey: architecture, not a program
-                    this.ctx.shadowColor = '#4a5a50';
+                } else if (npc.id === 'shuntsocket') {
+                    this.ctx.fillStyle = '#24081c'; // recessed fault-breaker well
+                    this.ctx.shadowColor = '#ff55cc';
+                } else if (npc.id === 'commons') {
+                    const freed = (state.unlocked && state.unlocked.refugeesFreed) || 0;
+                    const col = freed >= 3 ? '#61806b' : freed >= 1 ? '#556b5d' : '#4a5a50';
+                    this.ctx.fillStyle = col;
+                    this.ctx.shadowColor = col;
+                } else if (npc.id === 'minegate') {
+                    const mined = (state.unlocked && state.unlocked.refugeesMined) || 0;
+                    const col = mined >= 3 ? '#523c3e' : mined >= 1 ? '#48434a' : '#4a5a50';
+                    this.ctx.fillStyle = col;
+                    this.ctx.shadowColor = col;
                 } else {
                     this.ctx.fillStyle = '#00ff00';
                     this.ctx.shadowColor = '#00ff00';
@@ -503,6 +557,65 @@ export class Renderer {
                 // the bindle — they're still packed, even mid-ride
                 this.ctx.fillStyle = '#0a1a0a';
                 this.ctx.fillRect(segment.x + this.gridSize - 7, segment.y + 3, 4, 4);
+            }
+        }
+
+        // BL-026: Spendable cargo (Keys & unfitted Install Disks) physically towed in wake behind tail.
+        if (state.towedCargo && state.towedCargo.length && snake.body.length > 0) {
+            const g = this.gridSize;
+            this.ctx.save();
+            this.ctx.shadowBlur = 0;
+            const tail = snake.body[snake.body.length - 1];
+            this.ctx.strokeStyle = 'rgba(0, 255, 204, 0.45)';
+            this.ctx.lineWidth = 2;
+            this.ctx.beginPath();
+            this.ctx.moveTo(tail.x + g / 2, tail.y + g / 2);
+            for (const c of state.towedCargo) {
+                this.ctx.lineTo(c.x + g / 2, c.y + g / 2);
+            }
+            this.ctx.stroke();
+
+            for (const c of state.towedCargo) {
+                if (c.kind === 'key') {
+                    this.ctx.fillStyle = '#241c00';
+                    this.ctx.fillRect(...this._cellRect(c.x, c.y, 3, bordersOn));
+                    this.drawNpcFeatures({ id: 'key', x: c.x, y: c.y }, state);
+                } else if (c.kind === 'software') {
+                    this.ctx.fillStyle = '#8dff7a';
+                    this.ctx.fillRect(...this._cellRect(c.x, c.y, 3, bordersOn));
+                    this.drawNpcFeatures({ id: 'software', x: c.x, y: c.y }, state);
+                }
+            }
+            this.ctx.restore();
+        }
+
+        // BL-020: Blinking directional triangles around the head when frozen waiting for steering input.
+        if (state.textHold && snake.body.length > 0) {
+            const showHold = rm ? true : Math.floor(Date.now() / 320) % 2 === 0;
+            if (showHold) {
+                const g = this.gridSize;
+                const hx = snake.head.x + g / 2, hy = snake.head.y + g / 2;
+                const dist = g / 2 + 5;
+                const sz = 4;
+                this.ctx.save();
+                this.ctx.shadowBlur = 0;
+                this.ctx.fillStyle = '#00ffcc';
+                // Up, Down, Left, Right outward arrowheads
+                const tris = [
+                    [[hx, hy - dist - sz], [hx - sz, hy - dist + 1], [hx + sz, hy - dist + 1]],
+                    [[hx, hy + dist + sz], [hx - sz, hy + dist - 1], [hx + sz, hy + dist - 1]],
+                    [[hx - dist - sz, hy], [hx - dist + 1, hy - sz], [hx - dist + 1, hy + sz]],
+                    [[hx + dist + sz, hy], [hx + dist - 1, hy - sz], [hx + dist - 1, hy + sz]],
+                ];
+                for (const pts of tris) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(pts[0][0], pts[0][1]);
+                    this.ctx.lineTo(pts[1][0], pts[1][1]);
+                    this.ctx.lineTo(pts[2][0], pts[2][1]);
+                    this.ctx.closePath();
+                    this.ctx.fill();
+                }
+                this.ctx.restore();
             }
         }
 
@@ -552,8 +665,12 @@ export class Renderer {
         // 2-Bit fitting the gearbox (over the room, under the overlays).
         this.drawGearInstall(state, rm);
 
-        // Pause Overlay
-        if (state.isSuspended || state.gameState === 'PAUSED') {
+        // Pause Overlay (or installed [D] Deck Editor / [G] Archived Logs sub-screens)
+        if (state.gameState === 'PAUSED' && !state.isSuspended && state.deckEditor) {
+            drawDeckEditor(this.ctx, this.canvas, state.deckEditor, rm);
+        } else if (state.gameState === 'PAUSED' && !state.isSuspended && state.logArchive) {
+            drawLogArchive(this.ctx, this.canvas, state.logArchive);
+        } else if (state.isSuspended || state.gameState === 'PAUSED') {
             this.ctx.fillStyle = '#000000';
             this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
             
@@ -565,6 +682,12 @@ export class Renderer {
             this.ctx.font = '16px "Press Start 2P", monospace';
             this.ctx.textAlign = 'center';
             this.ctx.fillText("=== SYSTEM DIAGNOSTIC ===", this.canvas.width / 2, 60);
+
+            if (state.gameState === 'PAUSED' && !state.isSuspended && state.respawnLabel) {
+                this.ctx.fillStyle = '#00aa77';
+                this.ctx.font = '16px "Press Start 2P", monospace';
+                this.ctx.fillText(`LOOPBACK: ${state.respawnLabel}`, this.canvas.width / 2, 86);
+            }
             
             this.ctx.fillStyle = '#ff0000';
             this.ctx.font = '24px "Press Start 2P", monospace';
@@ -583,13 +706,13 @@ export class Renderer {
                 this.ctx.fillStyle = '#00ff00';
                 this.ctx.font = '16px "Press Start 2P", monospace';
                 const fileTag = state.activeSlot ? `  (FILE ${state.activeSlot})` : '';
-                this.ctx.fillText(`[S] SAVE   [L] LOAD${fileTag}`, this.canvas.width / 2, this.canvas.height / 2 + 40);
+                this.ctx.fillText(`[S] SAVE   [L] LOAD${fileTag}`, this.canvas.width / 2, this.canvas.height / 2 + 36);
             }
             // Save/Load confirmation toast (SAVED / LOADED / NO SAVE).
             if (state.saveFlash) {
                 this.ctx.fillStyle = '#00ffcc';
                 this.ctx.font = '16px "Press Start 2P", monospace';
-                this.ctx.fillText(state.saveFlash, this.canvas.width / 2, this.canvas.height / 2 + 76);
+                this.ctx.fillText(state.saveFlash, this.canvas.width / 2, this.canvas.height / 2 + 66);
             }
             // Map Pins tool: mark the current room (shows the current room's pin state).
             if (state.gameState === 'PAUSED' && !state.isSuspended && state.unlocked && state.unlocked.mapPinsTool) {
@@ -597,7 +720,20 @@ export class Renderer {
                 const tag = cur === undefined ? 'unmarked' : `shape ${cur + 1}`;
                 this.ctx.fillStyle = '#ffd24d';
                 this.ctx.font = '16px "Press Start 2P", monospace';
-                this.ctx.fillText(`[M] MARK ROOM  (${tag})`, this.canvas.width / 2, this.canvas.height / 2 + 112);
+                this.ctx.fillText(`[M] MARK ROOM  (${tag})`, this.canvas.width / 2, this.canvas.height / 2 + 96);
+            }
+            // 2-Bit's installed BATCH COMPILE Deck Viewer & Editor ([D]).
+            if (state.gameState === 'PAUSED' && !state.isSuspended && state.unlocked && state.unlocked.cardDeckUnlocked) {
+                this.ctx.fillStyle = '#7ef7b8';
+                this.ctx.font = '16px "Press Start 2P", monospace';
+                const sum = state.deckSummary ? `  (${state.deckSummary})` : '';
+                this.ctx.fillText(`[D] BATCH COMPILE DECK${sum}`, this.canvas.width / 2, this.canvas.height / 2 + 126);
+            }
+            // BL-029: Collected environmental lore logs archived in Pause ([G]).
+            if (state.gameState === 'PAUSED' && !state.isSuspended && state.logArchiveCount && state.logArchiveCount.found > 0) {
+                this.ctx.fillStyle = '#9adfff';
+                this.ctx.font = '16px "Press Start 2P", monospace';
+                this.ctx.fillText(`[G] ARCHIVED LOGS  (${state.logArchiveCount.found}/${state.logArchiveCount.total})`, this.canvas.width / 2, this.canvas.height / 2 + 156);
             }
             // THE INVENTORY (Zelda-style): everything you own, by name, in two columns —
             // UPGRADES left, MODULES right. Convention-standard equipment screen; the
@@ -715,6 +851,9 @@ export class Renderer {
 
         // Cadenza's DA CAPO Encore — the ring + call/progress banner, over the live room.
         if (state.gameState === 'ENCORE' && state.encore) this.drawEncore(state);
+
+        // BATCH COMPILE — Dual Task-Manager + ASCII Hand card match screen.
+        if (state.gameState === 'CARDS' && state.cardMatch) drawCardMatch(this.ctx, this.canvas, state.cardMatch, rm);
 
         // Accessibility / Options overlay — drawn last, on top of everything.
         if (state.options) this.drawOptions(state);
@@ -1050,6 +1189,31 @@ export class Renderer {
             this.ctx.fillText(txt, 16, yy);
         }
 
+        // Resonance Radar's room-entry secret echo: a symmetric inner sonar frame + >=16px
+        // readout confirming an unbroken hidden seam is in THIS room without spoiling which
+        // wall (buzz within 2 blocks of the perimeter to pinpoint it). Steady under reduceMotion.
+        if ((state.secretEchoMs || 0) > 0) {
+            const rm = !!state.reduceMotion;
+            const eAlpha = rm ? 0.85 : Math.min(1, state.secretEchoMs / 600) * (0.55 + 0.45 * Math.abs(Math.sin(Date.now() / 180)));
+            const pad = WALL + 6;
+            this.ctx.save();
+            this.ctx.strokeStyle = `rgba(0, 224, 208, ${0.75 * eAlpha})`;
+            this.ctx.lineWidth = 2;
+            this.ctx.setLineDash([8, 6]);
+            this.ctx.strokeRect(pad, pad, W - 2 * pad, H - 2 * pad);
+            this.ctx.setLineDash([]);
+            const echoTxt = 'RESONANCE ECHO — HIDDEN SEAM';
+            this.ctx.font = '16px "Press Start 2P", monospace';
+            this.ctx.textAlign = 'center';
+            const ew = this.ctx.measureText(echoTxt).width;
+            const ey = 54;
+            this.ctx.fillStyle = `rgba(3, 8, 6, ${0.82 * eAlpha})`;
+            this.ctx.fillRect(W / 2 - ew / 2 - 6, ey - 15, ew + 12, 20);
+            this.ctx.fillStyle = `rgba(0, 224, 208, ${eAlpha})`;
+            this.ctx.fillText(echoTxt, W / 2, ey);
+            this.ctx.restore();
+        }
+
         // (The gear gauge moved OFF the canvas into the top ribbon, beside your Data —
         // see index.html #gear-display / Game.refreshGearDisplay. HUD stats live together.)
 
@@ -1228,6 +1392,18 @@ export class Renderer {
             this.ctx.fillRect(x + 5, y + g * 0.55, g - 10, g * 0.3);    // the label
             this.ctx.fillStyle = '#0c3a12';
             this.ctx.fillRect(x + 7, y + g * 0.66, g - 14, 2);          // somebody wrote on it
+        } else if (npc.id === 'card') {
+            // A BATCH COMPILE CARD — notched ROM punch-card with ASCII header + two data bars.
+            this.ctx.fillStyle = '#3b2400';
+            this.ctx.beginPath(); // clipped top-right corner notch
+            this.ctx.moveTo(x + g - 6, y + 2);
+            this.ctx.lineTo(x + g - 2, y + 2);
+            this.ctx.lineTo(x + g - 2, y + 6);
+            this.ctx.closePath();
+            this.ctx.fill();
+            this.ctx.fillRect(x + 5, y + 6, g - 10, 3);  // ASCII art header strip
+            this.ctx.fillRect(x + 5, y + 11, g - 12, 2); // stat bar 1
+            this.ctx.fillRect(x + 5, y + 14, g - 10, 2); // stat bar 2
         } else if (npc.id === 'key') {
             // A KEY — bow, shaft, two teeth. The silhouette is the whole message.
             this.ctx.strokeStyle = '#ffd24d';
@@ -1262,19 +1438,33 @@ export class Renderer {
                 this.ctx.strokeStyle = '#04302e'; this.ctx.lineWidth = 2;
                 this.ctx.beginPath(); this.ctx.arc(cxp, cyp + 2, g * 0.28, Math.PI, 0); this.ctx.stroke();
                 this.ctx.beginPath(); this.ctx.moveTo(cxp, cyp + 2); this.ctx.lineTo(cxp + g * 0.18, cyp - g * 0.14); this.ctx.stroke();
-            } else if (npc.grant === 'crumple2') {
-                // a shock lattice: one zigzag strut, the crumple itself. Not a map tool,
-                // so not a map pin.
+            } else if (npc.grant === 'crumple2' || npc.grant === 'crumple3') {
+                // a shock lattice: single zigzag strut for tier II, double reinforced
+                // lattice for tier III (§2.6 shape progression).
                 this.ctx.strokeStyle = '#04302e'; this.ctx.lineWidth = 2;
-                this.ctx.beginPath();
-                this.ctx.moveTo(cxp - g * 0.26, cyp + g * 0.12);
-                this.ctx.lineTo(cxp - g * 0.09, cyp - g * 0.12);
-                this.ctx.lineTo(cxp + g * 0.09, cyp + g * 0.12);
-                this.ctx.lineTo(cxp + g * 0.26, cyp - g * 0.12);
-                this.ctx.stroke();
+                const offsets = npc.grant === 'crumple3' ? [-2.5, 2.5] : [0];
+                for (const dy of offsets) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(cxp - g * 0.26, cyp + dy + g * 0.10);
+                    this.ctx.lineTo(cxp - g * 0.09, cyp + dy - g * 0.10);
+                    this.ctx.lineTo(cxp + g * 0.09, cyp + dy + g * 0.10);
+                    this.ctx.lineTo(cxp + g * 0.26, cyp + dy - g * 0.10);
+                    this.ctx.stroke();
+                }
             } else if (npc.grant === 'coordReadout') {
                 // an address ticker: three dots
                 for (let i = -1; i <= 1; i++) this.ctx.fillRect(cxp + i * 5 - 1, cyp - 1, 3, 3);
+            } else if (npc.grant === 'resonanceRadar') {
+                // acoustic radar: emitter dot + two concentric sonar wave arcs
+                this.ctx.fillRect(cxp - g * 0.22, cyp - 1.5, 3, 3);
+                this.ctx.strokeStyle = '#04302e';
+                this.ctx.lineWidth = 1.8;
+                this.ctx.beginPath();
+                this.ctx.arc(cxp - g * 0.2, cyp, g * 0.18, -Math.PI * 0.35, Math.PI * 0.35);
+                this.ctx.stroke();
+                this.ctx.beginPath();
+                this.ctx.arc(cxp - g * 0.2, cyp, g * 0.34, -Math.PI * 0.35, Math.PI * 0.35);
+                this.ctx.stroke();
             } else {
                 // map pins: a pin + a dot
                 this.ctx.fillRect(cxp - 1, cyp - g * 0.22, 2, g * 0.32);
@@ -1304,39 +1494,142 @@ export class Renderer {
             this.ctx.fillRect(sx, y + g * 0.22, 2, g * 0.42);                 // stem
             this.ctx.fillRect(sx, y + g * 0.22, g * 0.16, 2);                 // flag
             this.ctx.fillRect(x + g * 0.34, y + g * 0.56, g * 0.24, g * 0.2); // note head
+        } else if (npc.id === 'shuntsocket') {
+            // Nibble's fault-breaker socket: orange corner brackets + a magenta 'X' slot
+            // matching the Glitch's own X silhouette (§2.6 visual lock-and-key).
+            this.ctx.strokeStyle = '#ff9e3d';
+            this.ctx.lineWidth = 2;
+            const b = 3, arm = Math.max(3, Math.floor(g * 0.24));
+            for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+                const cx0 = sx > 0 ? x + b : x + g - b;
+                const cy0 = sy > 0 ? y + b : y + g - b;
+                this.ctx.beginPath();
+                this.ctx.moveTo(cx0, cy0 + sy * arm);
+                this.ctx.lineTo(cx0, cy0);
+                this.ctx.lineTo(cx0 + sx * arm, cy0);
+                this.ctx.stroke();
+            }
+            this.ctx.strokeStyle = '#ff55cc';
+            this.ctx.lineWidth = 2;
+            this.ctx.beginPath();
+            this.ctx.moveTo(x + 6, y + 6); this.ctx.lineTo(x + g - 6, y + g - 6);
+            this.ctx.moveTo(x + g - 6, y + 6); this.ctx.lineTo(x + 6, y + g - 6);
+            this.ctx.stroke();
         } else if (npc.id === 'commons' || npc.id === 'minegate') {
-            // DAMAGED 3x3 BUILDINGS (the intake stations are places, not people). Each
-            // NPC cell knows its position in the facade (bx 0-2, by 0-2) and draws its
-            // piece: a cracked roofline on top, walls and broken windows mid, a doorway
-            // at bottom-centre. The minegate hangs a headframe strut over its door; the
-            // commons keeps a bench by its. No eyes anywhere: architecture.
+            // EVOLVING 3x3 BUILDINGS (the intake stations are places, not people — no eyes
+            // anywhere: architecture). Both start weathered and visibly transform with your
+            // ledger (§2.6: shape + structure + light, never colour alone):
+            //   * THE COMMONS repairs its roof, un-boards windows, lights warm panes, and
+            //     sets out a second bench as `refugeesFreed` climbs (1..5).
+            //   * THE DATA MINE bolts on pulley crossbars, twin exhaust stacks, furnace
+            //     slits, and a stepping lift cage as `refugeesMined` climbs (1..5), plus
+            //     an amber hopper-full lintel when the stockpile caps out.
             const bx = npc.bx ?? 1, by = npc.by ?? 1;
+            const u = (state && state.unlocked) || {};
+            const freed = u.refugeesFreed || 0;
+            const mined = u.refugeesMined || 0;
+            const rm = !!(state && state.reduceMotion);
             this.ctx.fillStyle = '#12251a';
             if (by === 0) {
-                // roofline: slabs with bites missing (the quarantine years were unkind)
-                if (!(npc.id === 'commons' && bx === 2)) this.ctx.fillRect(x + 1, y + g - 7, g - 2, 4);
-                if (bx === 0) this.ctx.fillRect(x + 3, y + g * 0.35, g * 0.5, 3); // sagging ridge
-                if (npc.id === 'minegate' && bx === 1) this.ctx.fillRect(x + g / 2 - 2, y + 2, 4, g - 4); // headframe strut
+                // roofline: Commons patches its missing right slab once >=2 residents move in
+                if (!(npc.id === 'commons' && bx === 2 && freed < 2)) {
+                    this.ctx.fillRect(x + 1, y + g - 7, g - 2, 4);
+                }
+                if (npc.id === 'commons') {
+                    if (freed >= 4) {
+                        this.ctx.fillStyle = '#8fb89a'; // restored continuous ridge cap
+                        this.ctx.fillRect(x + 1, y + g * 0.35, g - 2, 3);
+                    } else if (bx === 0) {
+                        this.ctx.fillRect(x + 3, y + g * 0.35, g * 0.5, 3); // sagging ridge
+                    }
+                    if (freed >= 5 && bx === 2) { // warm hearth chimney
+                        this.ctx.fillStyle = '#ffd875';
+                        this.ctx.fillRect(x + g * 0.5, y + 2, 4, g * 0.35);
+                    }
+                } else {
+                    // minegate roof: headframe at centre, exhaust stacks on the wings as shifts grow
+                    if (bx === 0 && mined < 2) this.ctx.fillRect(x + 3, y + g * 0.35, g * 0.5, 3);
+                    if (bx === 0 && mined >= 2) { // Deep Vein west exhaust stack
+                        this.ctx.fillStyle = '#231c20';
+                        this.ctx.fillRect(x + 5, y + 2, 5, g - 8);
+                        this.ctx.fillStyle = '#ff7a33';
+                        this.ctx.fillRect(x + 5, y + 2, 5, 2);
+                    }
+                    if (bx === 2 && mined >= 3) { // Compression-tier east exhaust stack
+                        this.ctx.fillStyle = '#231c20';
+                        this.ctx.fillRect(x + g - 10, y + 2, 5, g - 8);
+                        this.ctx.fillStyle = '#ff7a33';
+                        this.ctx.fillRect(x + g - 10, y + 2, 5, 2);
+                    }
+                    if (bx === 1) {
+                        this.ctx.fillStyle = '#12251a';
+                        this.ctx.fillRect(x + g / 2 - 2, y + 2, 4, g - 4); // headframe strut
+                        if (mined >= 1) { // active pulley crossbar
+                            this.ctx.fillRect(x + 3, y + 2, g - 6, 3);
+                        }
+                    }
+                }
             } else if (by === 1) {
-                if (bx === 0) { // left wall + broken window
+                if (bx === 0) { // left wall + window / furnace slits
                     this.ctx.fillRect(x + 2, y, 3, g);
-                    this.ctx.fillRect(x + 8, y + g * 0.3, 5, 4);
-                } else if (bx === 2) { // right wall + boarded window
+                    if (npc.id === 'commons' && freed >= 1) {
+                        this.ctx.fillStyle = '#ffd875'; // lit warm window
+                        this.ctx.fillRect(x + 7, y + g * 0.25, 6, 6);
+                    } else if (npc.id === 'minegate' && mined >= 2) {
+                        this.ctx.fillStyle = '#ff6a2b'; // active furnace slit
+                        this.ctx.fillRect(x + 7, y + g * 0.3, 6, 3);
+                        if (mined >= 4) this.ctx.fillRect(x + 7, y + g * 0.6, 6, 3);
+                    } else {
+                        this.ctx.fillRect(x + 8, y + g * 0.3, 5, 4);
+                    }
+                } else if (bx === 2) { // right wall + boarded/restored window / furnace slits
                     this.ctx.fillRect(x + g - 5, y, 3, g);
-                    this.ctx.fillRect(x + 4, y + g * 0.3, 6, 2);
-                } else if (npc.id === 'minegate') { // the lift cable runs down the middle
+                    if (npc.id === 'commons' && freed >= 3) {
+                        this.ctx.fillStyle = '#ffd875'; // un-boarded lit window
+                        this.ctx.fillRect(x + 6, y + g * 0.25, 6, 6);
+                    } else if (npc.id === 'minegate' && mined >= 3) {
+                        this.ctx.fillStyle = '#ff6a2b';
+                        this.ctx.fillRect(x + 6, y + g * 0.3, 6, 3);
+                        if (mined >= 5) this.ctx.fillRect(x + 6, y + g * 0.6, 6, 3);
+                    } else {
+                        this.ctx.fillRect(x + 4, y + g * 0.3, 6, 2);
+                    }
+                } else if (npc.id === 'commons' && freed >= 2) {
+                    // warm porch lantern over the Commons door
+                    this.ctx.fillStyle = '#ffe89e';
+                    this.ctx.fillRect(x + g / 2 - 2, y + g - 6, 4, 4);
+                } else if (npc.id === 'minegate') {
+                    // the lift cable runs down the middle; active mines run an iron cage on it
                     this.ctx.fillRect(x + g / 2 - 1, y, 2, g);
+                    if (mined >= 1) {
+                        const stepIdx = rm ? 1 : ((state && state.mineBeat) || 0);
+                        const cyOff = [2, 6, 11, 6][stepIdx % 4];
+                        this.ctx.fillStyle = '#1c1618';
+                        this.ctx.fillRect(x + g / 2 - 4, y + cyOff, 8, 6);
+                        this.ctx.fillStyle = '#ff7a33';
+                        this.ctx.fillRect(x + g / 2 - 2, y + cyOff + 2, 4, 2); // cage ore-lamp
+                    }
                 }
             } else {
                 // ground floor: foundation line; the doorway at bottom-centre
                 this.ctx.fillRect(x + 1, y + g - 5, g - 2, 3);
                 if (bx === 1) {
                     this.ctx.fillRect(x + g / 2 - 4, y + 3, 8, g - 7); // the dark doorway
+                    if (npc.id === 'minegate' && mined >= 1) {
+                        const cap = 20 * (mined >= 2 ? 2 : 1);
+                        if ((u.mineStockpile || 0) >= cap) { // hopper full indicator lintel
+                            this.ctx.fillStyle = '#ffb833';
+                            this.ctx.fillRect(x + g / 2 - 5, y + 1, 10, 3);
+                        }
+                    }
                 } else if (bx === 0) {
                     this.ctx.fillRect(x + 3, y, 3, g - 4); // corner post
                     if (npc.id === 'commons') this.ctx.fillRect(x + 8, y + g - 9, g * 0.5, 3); // the bench
                 } else {
                     this.ctx.fillRect(x + g - 6, y, 3, g - 4); // corner post
+                    if (npc.id === 'commons' && freed >= 4) {
+                        this.ctx.fillRect(x + 2, y + g - 9, g * 0.5, 3); // second welcome bench
+                    }
                 }
             }
         } else if (npc.id === 'hydratia') {
@@ -1405,6 +1698,94 @@ export class Renderer {
             this.ctx.moveTo(x0, y0);
             this.ctx.lineTo(x1, y1);
             this.ctx.stroke();
+        }
+        this.ctx.restore();
+    }
+
+    // Warm-gold dashed musical-bar shimmer toward Cadenza's Lost Verse ({10,1}) —
+    // distinct from Cadenza's solid pink pulse by both colour AND dashed bar texture (§2.6).
+    drawVerseGlint(beacon, W, H, rm) {
+        const p = Math.max(0, Math.min(1, beacon.proximity));
+        if (p <= 0) return;
+        const breath = rm ? 0.85 : 0.5 + 0.5 * Math.sin(Date.now() / 480);
+        const alpha = 0.24 + 0.66 * p * breath;
+        this.ctx.save();
+        this.ctx.strokeStyle = `rgba(255, 224, 138, ${alpha})`;
+        this.ctx.shadowColor = '#ffe08a';
+        this.ctx.shadowBlur = rm ? 0 : 10 + 18 * p * breath;
+        this.ctx.lineWidth = 5;
+        this.ctx.setLineDash([10, 12]);
+        const walls = [];
+        if (beacon.dx > 0) walls.push([W - 5, 0, W - 5, H]);
+        else if (beacon.dx < 0) walls.push([5, 0, 5, H]);
+        if (beacon.dy > 0) walls.push([0, H - 5, W, H - 5]);
+        else if (beacon.dy < 0) walls.push([0, 5, W, 5]);
+        if (!walls.length) { // inside {10,1} itself: gentle golden bar-frame on all four edges
+            walls.push([5, 0, 5, H], [W - 5, 0, W - 5, H], [0, 5, W, 5], [0, H - 5, W, H - 5]);
+        }
+        for (const [x0, y0, x1, y1] of walls) {
+            this.ctx.beginPath();
+            this.ctx.moveTo(x0, y0);
+            this.ctx.lineTo(x1, y1);
+            this.ctx.stroke();
+        }
+        this.ctx.setLineDash([]);
+        this.ctx.restore();
+    }
+
+    // Static 1-room-out doorway jamb markers when orthogonally adjacent to Nibble ({11,-4}),
+    // Quantcy ({7,-2}), or Cold Storage ({5,-4}) and a passable doorway connects the two:
+    //   nibble  = heat-lamp orange awning brackets
+    //   quantcy = banker's brass twin stanchions
+    //   cache   = archival-ice frost ticks
+    drawLandmarkThresholds(worldManager, W, H) {
+        const rx = worldManager.currentRoomX, ry = worldManager.currentRoomY;
+        const lm = worldManager.landmarks;
+        const g = this.gridSize;
+        const targets = [
+            ['nibble', lm.nibble, '#ff9e3d'],
+            ['quantcy', lm.quantcy, '#d8b64a'],
+            ['cache', lm.cache, '#cfd8ff'],
+        ];
+        this.ctx.save();
+        this.ctx.shadowBlur = 0;
+        for (const [kind, pos, color] of targets) {
+            if (!pos || Math.abs(rx - pos.x) + Math.abs(ry - pos.y) !== 1) continue;
+            const dir = pos.x > rx ? 'right' : pos.x < rx ? 'left' : pos.y > ry ? 'down' : 'up';
+            const wp = worldManager.getWeakPoint(rx, ry, dir);
+            if (!wp) continue;
+            const horizontal = (dir === 'up' || dir === 'down');
+            const lo = wp.start - 6;
+            const hi = wp.end + g + 2;
+            const edge = dir === 'up' ? WALL + 3
+                : dir === 'down' ? H - WALL - 7
+                : dir === 'left' ? WALL + 3
+                : W - WALL - 7;
+            this.ctx.fillStyle = color;
+            this.ctx.strokeStyle = color;
+            this.ctx.lineWidth = 2;
+            for (const c of [lo, hi]) {
+                const px = horizontal ? c : edge;
+                const py = horizontal ? edge : c;
+                if (kind === 'nibble') {
+                    // awning corner bracket
+                    this.ctx.strokeRect(px, py, 5, 5);
+                } else if (kind === 'quantcy') {
+                    // twin brass stanchion rivets
+                    this.ctx.fillRect(px, py, 3, 3);
+                    this.ctx.fillRect(px + (horizontal ? 0 : 4), py + (horizontal ? 4 : 0), 3, 3);
+                } else {
+                    // three thin frost ticks
+                    for (let t = 0; t < 3; t++) {
+                        this.ctx.fillRect(
+                            px + (horizontal ? t * 2 - 2 : 0),
+                            py + (horizontal ? 0 : t * 2 - 2),
+                            horizontal ? 1.5 : 5,
+                            horizontal ? 5 : 1.5
+                        );
+                    }
+                }
+            }
         }
         this.ctx.restore();
     }
@@ -1560,6 +1941,7 @@ export class Renderer {
         // carrying. Hidden (Scanner) doors are never locked doors, so they never appear.
         const keyRe = /^(-?\d+,-?\d+)-(-?\d+,-?\d+)$/;
         const locks = [];
+        const closedDoors = [];
         if (state.unlocked.lockMap && worldManager.stillLocked) {
             for (const wallKey of worldManager.stillLocked()) {
                 const m = wallKey.match(keyRe);
@@ -1567,6 +1949,49 @@ export class Renderer {
                 const a = m[1].split(',').map(Number), b = m[2].split(',').map(Number);
                 locks.push([a, b]);
                 boundsCoords.push(a, b);
+            }
+            if (worldManager.unopenedVisibleDoors) {
+                for (const wallKey of worldManager.unopenedVisibleDoors(roomKeys)) {
+                    const m = wallKey.match(keyRe);
+                    if (!m) continue;
+                    const a = m[1].split(',').map(Number), b = m[2].split(',').map(Number);
+                    closedDoors.push([a, b]);
+                    boundsCoords.push(a, b);
+                }
+            }
+        }
+        // RESONANCE RADAR ({10,5}): plots remaining uncollected Refugees, Install Disks,
+        // and Keys across the Wilds so late-Act cleanup has crisp spatial leads.
+        const radarTargets = [];
+        if (state.unlocked && state.unlocked.resonanceRadar) {
+            const u = state.unlocked;
+            const up = state.upgrades || {};
+            const delivered = new Set(u.refugeesDelivered || []);
+            for (const rKey of REFUGEE_ROOMS) {
+                if (delivered.has(rKey) || state.carriedRefugee === rKey) continue;
+                const [rx, ry] = rKey.split(',').map(Number);
+                radarTargets.push({ x: rx, y: ry, kind: 'refugee' });
+                boundsCoords.push([rx, ry]);
+            }
+            const foundSoft = new Set(u.softwareFound || []);
+            const softInstalled = (id) => {
+                if (id === 'redline') return !!u.redline;
+                if (id === 'lockMap') return !!u.lockMap;
+                if (id === 'crumple') return (up.crumpleLevel || 0) > 0;
+                return !!up[id];
+            };
+            for (const [id, def] of Object.entries(SOFTWARE)) {
+                if (foundSoft.has(id) || softInstalled(id)) continue;
+                const [sx, sy] = def.room.split(',').map(Number);
+                radarTargets.push({ x: sx, y: sy, kind: 'software' });
+                boundsCoords.push([sx, sy]);
+            }
+            const foundKeys = new Set(u.keysFound || []);
+            for (const kKey of KEY_ROOMS) {
+                if (foundKeys.has(kKey)) continue;
+                const [kx, ky] = kKey.split(',').map(Number);
+                radarTargets.push({ x: kx, y: ky, kind: 'key' });
+                boundsCoords.push([kx, ky]);
             }
         }
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -1619,6 +2044,23 @@ export class Renderer {
             ctx.fillRect(Math.round(gx(x) - d / 2), Math.round(gy(y) - d / 2), d, d);
         }
 
+        // BL-032: Unopened ram-able visible doors on visited sectors (perpendicular amber bulkhead bar).
+        for (const [a, b] of closedDoors) {
+            const lx = (gx(a[0]) + gx(b[0])) / 2, ly = (gy(a[1]) + gy(b[1])) / 2;
+            const horizBoundary = a[1] !== b[1]; // rooms stacked N/S -> boundary bar runs E/W
+            ctx.strokeStyle = '#ff7744';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            if (horizBoundary) {
+                ctx.moveTo(lx - 3, ly);
+                ctx.lineTo(lx + 3, ly);
+            } else {
+                ctx.moveTo(lx, ly - 3);
+                ctx.lineTo(lx, ly + 3);
+            }
+            ctx.stroke();
+        }
+
         // Locked doors: a hollow gold square ON the boundary it locks, between the two
         // sectors (a different shape from every node, pin and ring on this panel).
         for (const [a, b] of locks) {
@@ -1637,6 +2079,41 @@ export class Renderer {
                 if (!visited.has(key)) continue;
                 const [pxr, pyr] = key.split(',').map(Number);
                 this._drawPinGlyph(gx(pxr), gy(pyr), state.mapPins[key], '#ffd24d', ctx, Math.max(2.5, cell / 2 - 0.5));
+            }
+        }
+
+        // Resonance Radar pips — three distinct shapes + hues (§2.6: never colour-only):
+        //   refugee  = lavender '+' cross
+        //   software = disk-green hollow sonar circle
+        //   key      = gold upward triangle
+        if (radarTargets.length) {
+            const pulseR = state.reduceMotion ? 0.9 : 0.55 + 0.45 * Math.abs(Math.sin(Date.now() / 450));
+            const pr = Math.max(2.2, cell * 0.34);
+            for (const t of radarTargets) {
+                const tx = gx(t.x), ty = gy(t.y);
+                ctx.save();
+                ctx.lineWidth = 1.4;
+                if (t.kind === 'refugee') {
+                    ctx.strokeStyle = `rgba(213, 155, 255, ${0.55 + 0.45 * pulseR})`;
+                    ctx.beginPath();
+                    ctx.moveTo(tx - pr, ty); ctx.lineTo(tx + pr, ty);
+                    ctx.moveTo(tx, ty - pr); ctx.lineTo(tx, ty + pr);
+                    ctx.stroke();
+                } else if (t.kind === 'software') {
+                    ctx.strokeStyle = `rgba(141, 255, 122, ${0.55 + 0.45 * pulseR})`;
+                    ctx.beginPath();
+                    ctx.arc(tx, ty, pr, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else {
+                    ctx.fillStyle = `rgba(255, 210, 77, ${0.55 + 0.45 * pulseR})`;
+                    ctx.beginPath();
+                    ctx.moveTo(tx, ty - pr);
+                    ctx.lineTo(tx + pr, ty + pr);
+                    ctx.lineTo(tx - pr, ty + pr);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.restore();
             }
         }
 

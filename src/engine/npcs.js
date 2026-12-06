@@ -9,7 +9,7 @@
 import { NPC } from '../entities/NPC.js';
 import { SOFTWARE, RESIDENT_CLUES } from '../content/items.js';
 import { SOFTWARE_LINES, SOFTWARE_CLUES, KEY_LINES } from '../content/dialogue.js';
-import { TWO_BIT, GATE, DENNY, CACHE, CADENZA_ENCORE, CADENZA_SCENE, NIBBLE, CACHE_CHECKPOINT, UI_MODULES, QUANTCY, REFUGEE_ATTACH, REFUGEE_BUSY, INTAKE, LOCALHOST_CITIZENS, HYDRATIA_STALL } from '../content/dialogue.js';
+import { TWO_BIT, GATE, DENNY, CACHE, CADENZA_ENCORE, CADENZA_SCENE, NIBBLE, CACHE_CHECKPOINT, UI_MODULES, QUANTCY, REFUGEE_ATTACH, REFUGEE_BUSY, INTAKE, LOCALHOST_CITIZENS, HYDRATIA_STALL, SHUNT_STASH_OPEN, WILDS_SHUNT_OPEN, CARD_WORLD_LINES, LOG_ARCHIVED_LINE } from '../content/dialogue.js';
 
 export const NpcMethods = {
 
@@ -28,17 +28,48 @@ export const NpcMethods = {
         // file that was already past it. It rides AFTER the visit's gossip, never instead
         // of it — the gossip order is load-bearing (the Cache lead has to be first).
         const u = this.state.unlocked;
+        // Bringing back ANY collectible card found in the Wilds prompts 2-Bit to hand over
+        // your Starter Rig + 10-card Deck AND wire [D] Deck Editor into your Pause Menu!
+        let starterGrant = [];
+        if (!u.cardDeckUnlocked && Array.isArray(u.wildsCardsFound) && u.wildsCardsFound.length > 0) {
+            this.grantStarterDeck();
+            starterGrant = TWO_BIT.starterDeckOffer || [];
+        }
         const ask = (!u.softwareAsked && !this.softwareKnown('redline')) ? TWO_BIT.softwareAsk : [];
         if (ask.length) u.softwareAsked = true;
         const heard = this.state.biteTopicsHeard || 0;
         const topic = heard < this.biteTopics.length ? this.biteTopics[heard] : [];
         if (topic.length) this.state.biteTopicsHeard = heard + 1;
-        if (topic.length || ask.length) {
+        // Once the initial gossip + Redline ask queue is clear, 2-Bit delivers one-time
+        // reactions to major milestones (Nibble's grafts, Cadenza's loop, Motion Carried, …).
+        const react = (!topic.length && !ask.length && !starterGrant.length) ? this._nextBiteReaction() : [];
+        if (topic.length || ask.length || starterGrant.length || react.length) {
             this.state.gameState = 'DIALOG';
-            this.dialogManager.start([...topic, ...ask], openShop);
+            this.dialogManager.start([...topic, ...ask, ...starterGrant, ...react], openShop);
         } else {
             openShop();
         }
+    },
+
+    _nextBiteReaction() {
+        const u = this.state.unlocked, up = this.state.upgrades;
+        if (!Array.isArray(u.biteReactions)) u.biteReactions = [];
+        const seen = new Set(u.biteReactions);
+        const R = TWO_BIT.reactions || {};
+        const candidates = [
+            ['nibbleMod', !!(up.corruptHandler || up.salvage || up.glitchWard)],
+            ['encore', !!u.encoreComplete],
+            ['motion', !!u.motionCarried],
+            ['refugees', (u.refugeesFreed || 0) >= 2],
+            ['allFitted', Object.keys(SOFTWARE).every(id => this.softwareInstalled(id))],
+        ];
+        for (const [id, ready] of candidates) {
+            if (ready && !seen.has(id) && R[id]) {
+                u.biteReactions.push(id);
+                return R[id];
+            }
+        }
+        return [];
     },
 
     // Nibble's black-market stall. Like 2-Bit's, a real shop overlay — her lineup lives
@@ -58,10 +89,10 @@ export const NpcMethods = {
         const openShop = () => {
             this.state.gameState = 'SHOP';
             this.shopManager.open('nibble', () => {
-                // Just bought the Glitch Shunt? She warns you about the sweeper daemon
-                // on your way out — the diegetic telegraph for Heur's intercept (which
-                // keys on corruptHandler the next open sector you enter).
-                if (!hadShunt && this.state.upgrades.corruptHandler && !this.state.unlocked.purgeComplete) {
+                // Just bought the Glitch Shunt? She tips you off to her {11,-3} dead-drop
+                // breaker one room south (and Cold Storage's contamination policy), whether
+                // or not you already cleared Heur's Bay (BL-009 decoupled Heur from Nibble).
+                if (!hadShunt && this.state.upgrades.corruptHandler) {
                     this.state.gameState = 'DIALOG';
                     this.dialogManager.start(NIBBLE.buy, () => { this.state.gameState = 'PLAYING'; });
                 } else {
@@ -96,17 +127,26 @@ export const NpcMethods = {
         openShop();
     },
 
+    // Can Cache's transient apparition manifest in the current room? Never once Cold
+    // Storage is your checkpoint (she is physically there as `cachehome`); otherwise in
+    // Quarantine {0,0} OR in Localhost [5,0] once loopback has moved your respawn there.
+    isCacheApparitionRoom() {
+        if (this.state.unlocked.checkpointOpen) return false;
+        const rx = this.worldManager.currentRoomX, ry = this.worldManager.currentRoomY;
+        if (rx === 0 && ry === 0) return true;
+        return !!(this.state.unlocked.biteDroppedOff && rx === 5 && ry === 0);
+    },
+
     // Spelling CACHE across death screens summons the archivist. She coalesces in the
-    // Hub you always respawn into (a real death always warps you there). She is tied to
-    // the CODE, not a permanent latch: she is present only while deathCode still reads
-    // CACHE (see refreshDynamicRoomContent) and vanishes once the next death shifts the
-    // window — re-spell CACHE (or visit Cold Storage {5,-4}) to see her again.
+    // respawn home you wake up in ({0,0} early, or Localhost [5,0] once loopback moves).
+    // She is tied to the CODE, not a permanent latch: she is present only while deathCode
+    // still reads CACHE (see refreshDynamicRoomContent) and vanishes once the next death
+    // shifts the window — re-spell CACHE (or visit Cold Storage {5,-4}) to see her again.
     summonCache() {
         if (this.state.unlocked.cacheStage >= 3) return; // she's said her piece; never again
-        // A code completed OUTSIDE the Hub (a bounce out in the Wilds, or a checkpoint
-        // respawn) can't manifest her here — her apparition is Hub-only. LATCH it: the
-        // next Hub entry consumes cachePending and she appears (refreshDynamicRoomContent).
-        if (this.worldManager.currentRoomX !== 0 || this.worldManager.currentRoomY !== 0) {
+        // A code completed away from your respawn home (a bounce out in the Wilds, or a
+        // Cold Storage checkpoint respawn) latches `cachePending` for your next home visit.
+        if (!this.isCacheApparitionRoom()) {
             this.state.unlocked.cachePending = true;
             return;
         }
@@ -364,30 +404,84 @@ export const NpcMethods = {
     },
 
     npcCadenza(npc) {
-        // ORDER: 1) show's over  ->  2) FIRST CONTACT  ->  3) RETURN visits.
-        // 1) The encore is done: she holds court, no more performances.
-        if (this.state.unlocked.encoreComplete) { this.npcSign(npc); return; }
+        // ORDER: 1) show's over (Studio 07 Soundboard + bout) -> 2) FIRST CONTACT -> 3) RETURN visits.
+        if (this.state.unlocked.encoreComplete) {
+            this.openCadenzaSoundboard(npc);
+            return;
+        }
         this.state.gameState = 'DIALOG';
-        // 2) FIRST CONTACT — the written meeting scene, THEN the performance. Both encore
-        //    intros open on "You came BACK", so without this a first-time visitor was
-        //    greeted as a returnee, and CADENZA_SCENE (already written, and the dialog her
-        //    NPC actually carries) was dead code that could never play. Her scene ends on
-        //    "you found me — that was always the hard part" and a hum, which leads straight
-        //    into the encore.
         if (!this.state.unlocked.cadenzaMet) {
             this.state.unlocked.cadenzaMet = true;
             this.dialogManager.start(CADENZA_SCENE, () => this.startEncore());
             return;
         }
-        // 3) RETURN visit — the encore intro, with or without the healed dead note.
         const intro = this.state.unlocked.lostVerseFound ? CADENZA_ENCORE.intro : CADENZA_ENCORE.introHole;
         this.dialogManager.start(intro, () => this.startEncore());
+    },
+
+    openCadenzaSoundboard(npc) {
+        const u = this.state.unlocked;
+        const openBoard = () => {
+            this.state.gameState = 'SHOP';
+            this.shopManager.open('cadenza', () => { this.state.gameState = 'PLAYING'; });
+        };
+        if (!u.cadenzaAfterSeen) {
+            u.cadenzaAfterSeen = true;
+            this.state.gameState = 'DIALOG';
+            this.dialogManager.start(CADENZA_ENCORE.after || npc.dialog, openBoard);
+            return;
+        }
+        const idlePool = CADENZA_ENCORE.studioIdle || [];
+        const seen = u.cadenzaIdle || 0;
+        if (seen < idlePool.length) {
+            u.cadenzaIdle = seen + 1;
+            this.state.gameState = 'DIALOG';
+            this.dialogManager.start(idlePool[seen], openBoard);
+            return;
+        }
+        openBoard();
     },
 
     // --- Nibble's black market ({11,-4}) --------------------------------------------
     // A real stall like 2-Bit's — her lineup lives in ShopManager.vendors.nibble.
     npcNibble(_npc) {
         this.openNibbleShop();
+    },
+
+    // Shoved a Glitch onto a fault socket: either Nibble's {11,-3} dead-drop breaker
+    // (Crumple Buffer III + 2 caches) or a Wilds Quarantine Lockbox cage (BL-033).
+    _triggerShuntSocket(sock) {
+        const u = this.state.unlocked;
+        if (sock && sock.wildsPuzzle) {
+            const rk = sock.roomKey || `${this.worldManager.currentRoomX},${this.worldManager.currentRoomY}`;
+            if (!Array.isArray(u.shuntPuzzlesSolved)) u.shuntPuzzlesSolved = [];
+            if (!u.shuntPuzzlesSolved.includes(rk)) u.shuntPuzzlesSolved.push(rk);
+            this.npcs = this.npcs.filter(n => n !== sock);
+            const gateCells = (this.obstacles || []).filter(o => o.shuntGate).map(o => ({ x: o.x, y: o.y }));
+            this.obstacles = (this.obstacles || []).filter(o => !o.shuntGate);
+            this.spawnBurst([{ x: sock.x, y: sock.y }, ...gateCells]);
+            this.audio.playMaterialize();
+            this.state.gameState = 'DIALOG';
+            this.dialogManager.start(WILDS_SHUNT_OPEN, () => { this.state.gameState = 'PLAYING'; });
+            return;
+        }
+        u.shuntStashOpened = true;
+        this.npcs = this.npcs.filter(n => n !== sock);
+        this.spawnBurst([{ x: sock.x, y: sock.y }]);
+        const g = this.gridSize;
+        const cx = Math.floor(this.canvas.width / 2 / g) * g;
+        const cy = Math.floor(this.canvas.height / 2 / g) * g;
+        if (!(u.modulesFound || []).includes('11,-3')) {
+            const mod = new NPC(cx - 2 * g, cy, g, 'uimodule', []);
+            mod.grant = 'crumple3';
+            mod.roomKey = '11,-3';
+            this.npcs.push(mod);
+        }
+        this.npcs.push(new NPC(cx + 2 * g, cy - 2 * g, g, 'datacache', []));
+        this.npcs.push(new NPC(cx + 2 * g, cy + 2 * g, g, 'datacache', []));
+        this.audio.playMaterialize();
+        this.state.gameState = 'DIALOG';
+        this.dialogManager.start(SHUNT_STASH_OPEN, () => { this.state.gameState = 'PLAYING'; });
     },
 
     // Nibble's SALVAGE CLAWS: half (capped) of the mass corruption tears off you drops
@@ -440,14 +534,26 @@ export const NpcMethods = {
         let lines = UI_MODULES.gearMeter;
         if (npc.grant === 'gearMeter') { u.gearMeter = true; lines = UI_MODULES.gearMeter; }
         else if (npc.grant === 'coordReadout') { u.coordReadout = true; lines = UI_MODULES.coordReadout; }
-        else if (npc.grant === 'mapPins') { u.mapPinsTool = true; u.pinShapes = (u.pinShapes || 0) + 1; lines = UI_MODULES.mapPins; }
-        else if (npc.grant === 'pinShape') { u.pinShapes = (u.pinShapes || 0) + 1; lines = UI_MODULES.pinShape; }
+        else if (npc.grant === 'mapPins') {
+            u.mapPinsTool = true;
+            u.pinShapes = (u.pinShapes || 0) + 1;
+            lines = u.mapModule ? UI_MODULES.mapPins : UI_MODULES.mapPinsNoMap;
+        }
+        else if (npc.grant === 'pinShape') {
+            u.pinShapes = (u.pinShapes || 0) + 1;
+            lines = (u.mapModule || !UI_MODULES.pinShapeNoMap) ? UI_MODULES.pinShape : UI_MODULES.pinShapeNoMap;
+        }
         else if (npc.grant === 'redline') { u.redline = true; lines = UI_MODULES.redline; }
+        else if (npc.grant === 'resonanceRadar') { u.resonanceRadar = true; lines = UI_MODULES.resonanceRadar; }
         else if (npc.grant === 'crumple2') {
             // The ROM Vault's prize: Crumple tier 2 (shed 6, not 10). Never DOWNGRADES a
             // player who somehow reaches tier 2+ first.
             this.state.upgrades.crumpleLevel = Math.max(this.state.upgrades.crumpleLevel, 2);
             lines = UI_MODULES.crumple2;
+        } else if (npc.grant === 'crumple3') {
+            // Nibble's {11,-3} Glitch-Shunt breaker prize: Crumple tier 3 (shed 3).
+            this.state.upgrades.crumpleLevel = Math.max(this.state.upgrades.crumpleLevel, 3);
+            lines = UI_MODULES.crumple3;
         }
         if (!u.modulesFound) u.modulesFound = [];
         u.modulesFound.push(key);
@@ -472,7 +578,8 @@ export const NpcMethods = {
     },
 
     // AN INSTALL DISK on the floor. Picking it up is durable and mass-neutral, like any
-    // found module — but it does nothing until 2-Bit has fitted it (ShopManager).
+    // found module — and each disk announces what it DOES on pickup, though 2-Bit still
+    // has to wire it in at his stall (ShopManager).
     npcSoftware(npc) {
         const u = this.state.unlocked;
         const def = SOFTWARE[npc.soft];
@@ -482,7 +589,8 @@ export const NpcMethods = {
         if (!u.softwareFound.includes(npc.soft)) u.softwareFound.push(npc.soft);
         this.audio.playMaterialize();
         this.state.gameState = 'DIALOG';
-        const lines = SOFTWARE_LINES.pickup.map(l => l.replace('{NAME}', def.name.toUpperCase()));
+        const bespoke = SOFTWARE_LINES.disks && SOFTWARE_LINES.disks[npc.soft];
+        const lines = bespoke || SOFTWARE_LINES.pickup.map(l => l.replace('{NAME}', def.name.toUpperCase()));
         this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
     },
 
@@ -504,9 +612,35 @@ export const NpcMethods = {
         this.dialogManager.start(KEY_LINES.pickup, () => { this.state.gameState = 'PLAYING'; });
     },
 
+    // BL-029: Environmental lore logs are removed from the room on pickup and filed into
+    // your Pause Menu's [G] ARCHIVED LOGS reader so you can re-read them anytime.
+    npcLoreFrag(npc) {
+        const u = this.state.unlocked;
+        const key = npc.roomKey || `${this.worldManager.currentRoomX},${this.worldManager.currentRoomY}`;
+        this.npcs = this.npcs.filter(n => n !== npc);
+        if (!Array.isArray(u.logsFound)) u.logsFound = [];
+        if (!u.logsFound.includes(key)) u.logsFound.push(key);
+        this.audio.playBeep();
+        this.state.gameState = 'DIALOG';
+        const lines = [...(npc.dialog || []), LOG_ARCHIVED_LINE];
+        this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
+    },
+
     // A resident of Localhost: their own line, then the one disk they know about — where
     // it is, or (once you have it) what they think of that. Wilds citizens carry no clue.
     npcCitizen(npc) {
+        if (this.state.unlocked.cardDeckUnlocked && typeof npc.residentIdx === 'number') {
+            if (this._parlorReadyIdx === npc.residentIdx) {
+                this._parlorReadyIdx = null;
+                this.startCardMatch(`citizen_${npc.residentIdx}`, 0);
+                return;
+            }
+            this._parlorReadyIdx = npc.residentIdx;
+            this.state.gameState = 'DIALOG';
+            const lines = [...(npc.dialog || []), ...this._residentClue(npc.clue), CARD_WORLD_LINES.citizenInvite];
+            this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
+            return;
+        }
         this.state.gameState = 'DIALOG';
         const lines = [...(npc.dialog || []), ...this._residentClue(npc.clue)];
         this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
@@ -554,26 +688,63 @@ export const NpcMethods = {
     // head has actually left the structure (cleared in the move-tick). A delivery
     // always goes through regardless of the latch — the latch guards words, not verbs.
     npcCommons(npc) {
-        if (this.carriedRefugee) return this._deliverRefugee(false);
         if (this._intakeRead.has(npc.id)) return; // still touching — one object, one read
+        if (this.carriedRefugee) return this._promptRefugeeIntake(false);
         this._intakeRead.add(npc.id);
         this.state.gameState = 'DIALOG';
         this.dialogManager.start(npc.dialog, () => { this.state.gameState = 'PLAYING'; });
     },
 
+    get MINE_INTAKE_PAYOUT() { return 8; }, // immediate Data advance spilled to the hopper per miner assigned
+
     npcMinegate(npc) {
-        if (this.carriedRefugee) return this._deliverRefugee(true);
         if (this._intakeRead.has(npc.id)) return;
+        if (this.carriedRefugee) return this._promptRefugeeIntake(true);
         this._intakeRead.add(npc.id);
         this.state.gameState = 'DIALOG';
-        // The gate reads out the operation: miners, stockpile, next unlock. Strings
-        // assembled here (per the file's assembly rule) from live numbers.
+        // The gate reads out the operation: miners, stockpile, active industrial perks.
         const u = this.state.unlocked;
         const cap = 20 * (u.refugeesMined >= 2 ? 2 : 1);
+        const perks = [];
+        if (u.refugeesMined >= 2) perks.push('Deep Vein 2x cap');
+        if (u.refugeesMined >= 3) perks.push("2-Bit Compression II stock");
+        if (u.refugeesMined >= 5) perks.push('Refinery 1.5x output');
+        const perkTag = perks.length ? ` [${perks.join(' · ')}]` : '';
         const status = u.refugeesMined > 0
-            ? [`MINE LEDGER: ${u.refugeesMined} miner(s). Ore buffer: ${Math.floor(u.mineStockpile)}/${cap}. Output collects here — walk the motes.`]
+            ? [`MINE LEDGER: ${u.refugeesMined} miner(s). Hopper: ${Math.floor(u.mineStockpile)}/${cap}.${perkTag} Walk the motes outside to collect.`]
             : npc.dialog;
         this.dialogManager.start(status, () => { this.state.gameState = 'PLAYING'; });
+    },
+
+    // BL-024: Confirm refugee drop-off with 2-Bit before committing to Commons or Mines
+    // (with escalating anxiety across the 5 Mine deliveries). SPACE confirms; N / ESC steps back.
+    _promptRefugeeIntake(mined) {
+        this._intakeRead.add(mined ? 'minegate' : 'commons');
+        this._intakeConfirmPending = true;
+        this.state.gameState = 'DIALOG';
+        const u = this.state.unlocked;
+        let promptLines;
+        if (mined) {
+            const tiers = INTAKE.confirmMine || [];
+            const idx = Math.max(0, Math.min((u.refugeesMined || 0), tiers.length - 1));
+            promptLines = tiers[idx] || ["2-Bit: You sure about the Mine? [SPACE: Confirm · N / ESC: Step Back]"];
+        } else {
+            promptLines = INTAKE.confirmCommons || ["2-Bit: Drop 'em off at The Commons? [SPACE: Confirm · N / ESC: Step Back]"];
+        }
+        this.dialogManager.start(promptLines, () => {
+            this._intakeConfirmPending = false;
+            this._deliverRefugee(mined);
+        });
+    },
+
+    cancelIntakeConfirm() {
+        if (!this._intakeConfirmPending) return;
+        this._intakeConfirmPending = false;
+        this.dialogManager.currentDialog = null;
+        this.dialogManager.onComplete = null;
+        if (this.dialogManager.container) this.dialogManager.container.classList.add('hidden');
+        this.audio.playDoot();
+        this.state.gameState = 'PLAYING';
     },
 
     // Resolve a delivery (the head-end of the moral engine). The refugee's origin room is
@@ -590,6 +761,13 @@ export const NpcMethods = {
         let lines;
         if (mined) {
             u.refugeesMined = (u.refugeesMined || 0) + 1;
+            const cap = 20 * (u.refugeesMined >= 2 ? 2 : 1);
+            u.mineStockpile = Math.min(cap, (u.mineStockpile || 0) + this.MINE_INTAKE_PAYOUT);
+            // Refresh the floor pile immediately so the 8-Data signing advance spills out
+            // beside the shaft right as the cage drops (sweep stale mine motes first so
+            // floor motes never exceed mineStockpile).
+            this.dataMotes = (this.dataMotes || []).filter(m => !m.mine);
+            this._seedReserveMotes();
             lines = [...INTAKE.mine];
             // 2-Bit's one-time unease, and Hydratia's one-time insistence (post-catch).
             if (!u.mineFirst2BitDone) { u.mineFirst2BitDone = true; lines.push(...INTAKE.mineFirst2Bit); }
@@ -608,6 +786,7 @@ export const NpcMethods = {
             const pos = this.worldManager.roomGenerator.spawnValidApple(this.obstacles || [], this.glitches || [], this.npcs || [], [...this.snake.body, ...(this.dataMotes || [])]);
             const citizen = new NPC(pos.x, pos.y, this.gridSize, 'citizen', voices[(u.refugeesFreed - 1) % voices.length]);
             citizen.clue = clue;
+            citizen.residentIdx = (u.refugeesFreed - 1) % voices.length;
             this.npcs.push(citizen);
         }
         this.audio.playMaterialize();
@@ -615,11 +794,22 @@ export const NpcMethods = {
     },
 
     npcQuantcy(npc) {
-        if (!this.state.unlocked.quantcyMet) {
-            this.state.unlocked.quantcyMet = true;
+        const u = this.state.unlocked;
+        if (!u.quantcyMet) {
+            u.quantcyMet = true;
             this.state.gameState = 'DIALOG';
             const intro = (npc.dialog && npc.dialog.length) ? npc.dialog : QUANTCY.intro;
             this.dialogManager.start(intro, () => this.openQuantcyBank());
+            return;
+        }
+        // Rotating teller remarks on return visits (one per visit until spent, then straight to ledger).
+        const seen = u.quantcyIdle || 0;
+        if (Array.isArray(QUANTCY.idle) && seen < QUANTCY.idle.length) {
+            u.quantcyIdle = seen + 1;
+            const entry = QUANTCY.idle[seen];
+            const lines = Array.isArray(entry) ? entry : [entry];
+            this.state.gameState = 'DIALOG';
+            this.dialogManager.start(lines, () => this.openQuantcyBank());
             return;
         }
         this.openQuantcyBank();
@@ -640,6 +830,7 @@ export const NpcMethods = {
         if (total < 1) return;
         u.quantcyPrincipal = 0;
         u.quantcyYield = 0;
+        u.quantcySectors = []; // clean expedition ledger for the next deposit
         u.quantcyPayout = (u.quantcyPayout || 0) + total;
         this.shopManager.close(); // back to the room — the motes are waiting
         // Sweep any vault motes already on the floor before re-seeding: the payout
@@ -696,17 +887,26 @@ export const NpcMethods = {
 
     // --- HYDRATIA'S STALL (Localhost, post-catch): the autosave machinery --------------
     openHydratiaShop() {
+        const u = this.state.unlocked;
         const open = () => {
             this.state.gameState = 'SHOP';
             this.shopManager.open('hydratia', () => { this.state.gameState = 'PLAYING'; });
         };
-        if (!this.state.unlocked.hydratiaStallMet) {
-            this.state.unlocked.hydratiaStallMet = true;
+        if (!u.hydratiaStallMet) {
+            u.hydratiaStallMet = true;
             this.state.gameState = 'DIALOG';
             this.dialogManager.start(HYDRATIA_STALL.intro, open);
-        } else {
-            open();
+            return;
         }
+        const idlePool = HYDRATIA_STALL.idle || [];
+        const seen = u.hydratiaIdle || 0;
+        if (seen < idlePool.length) {
+            u.hydratiaIdle = seen + 1;
+            this.state.gameState = 'DIALOG';
+            this.dialogManager.start(idlePool[seen], open);
+            return;
+        }
+        open();
     },
 
     // Hydratia's silent shadow copy: serialize() to the per-file AUTO buffer (never the
@@ -812,12 +1012,11 @@ export const NpcMethods = {
         u.cacheFound = true;
         if (u.cacheStage < 3) u.cacheStage = 3;
 
-        // 3a) CONTAMINATED (carrying the Shunt, not yet decontaminated): she refuses to
-        //     file a dirty copy and points you at Heur's Bay. This is what keeps the finale
-        //     behind the mandatory decontamination even via the bypass. saveGame()
-        //     independently re-checks purgeComplete, so a dirty player who now HAS Save
-        //     still cannot commit the checkpoint — the finale gate holds either way.
-        if (this.state.upgrades.corruptHandler && !u.purgeComplete) {
+        // 3a) UN-SCRUBBED CLIMBER (carrying Nibble's Shunt OR climbing once the Ascent is
+        //     armed, without having cleared Heur's Bay {5,-1}): she won't unseal the ROM
+        //     checkpoint for an un-decontaminated copy, whether you took Nibble's detour or
+        //     slipped up the x=4 bypass without visiting Heur first (BL-009).
+        if (!u.purgeComplete && (this.state.upgrades.corruptHandler || u.ascentArmed)) {
             this.dialogManager.start(CACHE_CHECKPOINT.needPurge, () => { this.state.gameState = 'PLAYING'; });
             return;
         }
@@ -866,28 +1065,32 @@ export const NpcMethods = {
     },
 
     // Cache's spare-data gift: a small pile (5-10) of collectible Data clustered around
-    // the Hub spawn point. Re-seeded fresh on each Hub arrival (refreshDynamicRoomContent).
+    // your wake-up cell ({0,0} centre early; Localhost [5,0]'s plaza once loopback moves).
+    // Re-seeded fresh on respawn/load (refreshDynamicRoomContent).
     seedHubData() {
         const g = this.gridSize;
-        const cx = Math.floor(this.canvas.width / 2 / g) * g;
-        const cy = Math.floor(this.canvas.height / 2 / g) * g;
+        const head = this.snake && this.snake.head;
+        const cx = head ? head.x : Math.floor(this.canvas.width / 2 / g) * g;
+        const cy = head ? head.y : Math.floor(this.canvas.height / 2 / g) * g;
+        const borders = !!this.state.unlocked.borders;
+        const loX = borders ? this.ringLeft : 0, hiX = borders ? this.ringRight : this.canvas.width;
+        const loY = borders ? this.ringTop : 0, hiY = borders ? this.ringBottom : this.canvas.height;
         const count = 5 + Math.floor(Math.random() * 6); // 5..10
+        this.dataMotes = (this.dataMotes || []).filter(m => m.vault || m.mine || m.salvage);
         const occupied = new Set(this.snake.body.map(s => `${s.x},${s.y}`));
         if (this.apple) occupied.add(`${this.apple.x},${this.apple.y}`);
         for (const n of this.npcs) occupied.add(`${n.x},${n.y}`);
         for (const o of (this.obstacles || [])) occupied.add(`${o.x},${o.y}`);
-        // Exclude persisted Hub Glitches too — a mote sharing a Glitch's cell would be
-        // eaten (grow+Data) and then drain you on the very same tick (motes resolve before
-        // glitches in the move loop). spawnApple already excludes motes in the reverse.
+        // Exclude persisted Glitches and any reserve motes already on the floor.
         for (const gl of (this.glitches || [])) occupied.add(`${gl.x},${gl.y}`);
-        this.dataMotes = [];
+        for (const m of this.dataMotes) occupied.add(`${m.x},${m.y}`);
         let placed = 0, guard = 0;
         while (placed < count && guard < 300) {
             guard++;
             const dx = Math.floor(Math.random() * 5) - 2; // cluster: -2..2 cells
             const dy = Math.floor(Math.random() * 5) - 2;
             const x = cx + dx * g, y = cy + dy * g;
-            if (x < 0 || y < 0 || x >= this.canvas.width || y >= this.canvas.height) continue;
+            if (x < loX || y < loY || x >= hiX || y >= hiY) continue;
             const key = `${x},${y}`;
             if (occupied.has(key)) continue;
             occupied.add(key);
@@ -896,21 +1099,24 @@ export const NpcMethods = {
         }
     },
 
-    // Place a room's dynamic (never-saved) occupants after its entities load: Cache's Hub
+    // Place a room's dynamic (never-saved) occupants after its entities load: Cache's
     // apparition and her spare-data motes. Motes are her gift "when you spawn", so they are
-    // only (re)seeded on a respawn/load (seedMotes=true) — NOT on an ordinary walk-in, so
-    // pacing in and out of the Hub can't farm a fresh pile. Any entry clears stale motes.
+    // only (re)seeded on a respawn/load (seedMotes=true) at your active respawn home — NOT
+    // on an ordinary walk-in, so pacing a doorway can't farm a fresh pile.
     refreshDynamicRoomContent(seedMotes = false) {
-        const inHub = this.worldManager.currentRoomX === 0 && this.worldManager.currentRoomY === 0;
-        if (inHub && this.state.unlocked.cacheStage < 3
+        if (this.isCacheApparitionRoom() && this.state.unlocked.cacheStage < 3
             && (this.deathCode === 'CACHE' || this.state.unlocked.cachePending)) {
-            // A pending summons (the code completed away from the Hub — a Wilds bounce or
-            // a checkpoint respawn) is consumed on the next Hub entry.
+            // A pending summons (the code completed away from home — a Wilds bounce or
+            // a checkpoint respawn) is consumed on the next visit to an apparition room.
             this.state.unlocked.cachePending = false;
             this.spawnCacheNpc();
         }
         this.dataMotes = [];
-        if (inHub && seedMotes && this.state.unlocked.spareDataUnlocked) this.seedHubData();
+        const dest = this.respawnDestination();
+        const atRespawnHome = !this.state.unlocked.checkpointOpen
+            && this.worldManager.currentRoomX === dest.x
+            && this.worldManager.currentRoomY === dest.y;
+        if (atRespawnHome && seedMotes && this.state.unlocked.spareDataUnlocked) this.seedHubData();
         // Reserve motes (Quantcy's pending payout at his vault; the Mine's stockpile by
         // the minegate) re-seed on EVERY entry to their room — they're your own stored
         // Data awaiting embodiment, capped at the counters, so there's nothing to farm.

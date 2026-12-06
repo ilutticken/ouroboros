@@ -14,6 +14,124 @@ updated as they are resolved. Newest batch first.
 
 ---
 
+## Batch 2026-12-06 — server startup, HUD cues, Heur & Denny reworks, card puzzles, and world polish
+
+Logged verbatim/lightly tidied before starting implementation work.
+
+### BL-017 — Dev server (`npm start`) took forever and garbled the terminal
+- **Status:** OPEN
+- **Reported:** Tried to start a new server and it (a) took forever and (b) looked like the
+  terminal was writing single characters and deleting them over and over again?
+- **Preliminary Cause:** `package.json` runs `"start": "npx --yes serve -p 8080 ."`, which
+  resolves/downloads the `serve` package tree on cold cache and emits ANSI spinner rewrites
+  that Windows PowerShell 5.1 mangles into single-char write/delete loops. (Fix: replace
+  with a tiny zero-dependency Node `http` static server script.)
+
+### BL-018 — Question: `REDLINE` pickup note mentions "Larry" — is this a character?
+- **Status:** ANSWERED (needs copy cleanup)
+- **Reported:** The REDLINE note mentions "Larry", is this a character?
+- **Answer:** No — "Larry's courier bot" in `SOFTWARE_LINES.disks.redline` (`dialogue.js`)
+  was a throwaway gag name from the disk-flavor pass, not a real character. Will remove/replace
+  so it doesn't send players looking for a nonexistent NPC.
+
+### BL-019 — `>> SPACE` terminal advance indicator should blink
+- **Status:** OPEN
+- **Reported:** The SPACE indicator to clear terminal text should blink.
+- **Notes:** Step-blink `.narrative-advance` (`>> SPACE`), holding steady when `reduceMotion`
+  is enabled (§2.6).
+
+### BL-020 — Blinking triangles around the Snake's head during post-text freeze
+- **Status:** OPEN
+- **Reported:** When the Snake freezes after text, triangles should blink around his head to
+  tell the player it's waiting on input.
+- **Notes:** Render blinking directional triangles around `snake.head` whenever `_textHold`
+  is active (steady under `reduceMotion`).
+
+### BL-021 — Architect snide log on finding your first `BATCH COMPILE` card
+- **Status:** OPEN
+- **Reported:** It should be the Architect that makes a snide comment about taking the first
+  Batch Compile card to 2-Bit.
+- **Notes:** Replace the generic `SYSTEM:` hint on first Wilds card pickup with a self-directed
+  snide Architect log in `#narrative-terminal` muttering about obsolete parlor cards and that
+  Localhost scrap-peddler `2-Bit`.
+
+### BL-022 — Heur fight: opposite-wall Deletion Protocol trigger, smaller blocks, front shield
+- **Status:** NEEDS DECISION (block size) / OPEN
+- **Reported:** The Heur fight is supposed to spawn new blocks when the Ping hits the wall
+  opposite of Heur, instead of the wall behind him (the penalty for letting it pass you). I
+  also think all the blocks in there should be a little smaller, and some should sit in front
+  of Heur when he first spawns.
+
+### BL-023 — `BATCH COMPILE` Wilds cards gated behind distance-scaled maneuvering puzzles
+- **Status:** OPEN
+- **Reported:** The Batch Compile cards should rarely be out in the open. You should probably
+  need to do some kind of maneuvering puzzle to get them, with the complexity of the puzzles
+  rising the further you are from Localhost.
+
+### BL-024 — 2-Bit confirmation prompt (and escalating Mine anxiety) before refugee drop-off
+- **Status:** NEEDS DECISION (2-Bit speaker presence / prompt UX) / OPEN
+- **Reported:** When you go to drop off a person in the mines or the not-mines, it should
+  trigger dialogue with 2-Bit where he asks if you're sure, and he should sound increasingly
+  anxious about you putting people in the mines. You do a good job of this after the villager
+  is already dropped off, but the player should be made to confirm the choice.
+
+### BL-025 — Question: "Foreman Chute" in Data Mine intake — is this a real character?
+- **Status:** ANSWERED (needs copy cleanup)
+- **Reported:** You mention the "Chute Foreman" when interacting with the mines. Do you
+  interact with this character at any other time? There doesn't seem to be anything like a
+  proper introduction that I saw.
+- **Answer:** No — `"Foreman Chute"` in `INTAKE.mine` (`dialogue.js`) does not appear anywhere
+  else. Like "Larry", it was a one-off speaker tag that accidentally implied an unintroduced
+  character; should be replaced with automated mine-headframe machinery/intercom text (unless
+  you want an actual foreman NPC).
+
+### BL-026 — Keys and spendable carried items should physically ride on your tail
+- **Status:** NEEDS DECISION (which items ride tail) / OPEN
+- **Reported:** When you pick up a key, or anything riding you that you will "spend", it
+  should ride at the end of your tail.
+
+### BL-027 — Funny flavor text when finding Map Pins before the Topology Map
+- **Status:** OPEN
+- **Reported:** When you get map pens before you get the map module, the flavor text should
+  say something funny about not knowing what they are yet.
+
+### BL-028 — Hydratia chatter (subtle Kernel-waking hints) + `BATCH COMPILE` option
+- **Status:** OPEN
+- **Reported:** Hydratia also needs chatter and the option to play Batch Compile. Her chatter
+  should very, very subtly hint that she is nudging the system towards waking up The Kernel.
+
+### BL-029 — Remove environmental lore logs on pickup and store them in the Pause Menu
+- **Status:** OPEN
+- **Reported:** Logs should be removed from the environment and stored in your pause menu.
+
+### BL-030 — Reason to return to Cadenza (sound settings / music-editing utilities)
+- **Status:** NEEDS DECISION / OPEN
+- **Reported:** There should be a reason to return to Cadenza (Maybe more sound settings, or
+  utilities that lets you edit the music?)
+
+### BL-031 — Second Denny fight (`{5,-2}`): ride your tail & stamp in your wake + obstacles
+- **Status:** NEEDS DECISION (win/shake-off condition) / OPEN
+- **Reported:** I think something may have changed with the second Denny fight. He should
+  (functionally) ride your tail and stamp in your wake, not the weird chasing your head thing
+  he's doing now. That room should also have some obstacles in it.
+
+### BL-032 — Lock Ledger (`lockMap`) should show all closed doors, not just keyed doors
+- **Status:** NEEDS DECISION (visited sectors vs. whole grid) / OPEN
+- **Reported:** The Locked Room module was meant to show all closed doors, not just the ones
+  locked with keys (since there are only 4 keyed doors, only showing keyed doors is not that
+  good...)
+
+### BL-033 — More Glitch Shunt (`corruptHandler`) puzzles and challenges
+- **Status:** OPEN
+- **Reported:** I never got to Nibble, but I still don't think there are any puzzles or
+  challenges that use her Shunt stuff.
+- **Notes:** Currently only `{11,-3}` (1 room south of Nibble) has a `shuntsocket` puzzle.
+  Should add Shunt-based puzzles in reachable Wilds sectors (including card/module challenges)
+  so players encounter locked/blocked Shunt contraptions *before* reaching Nibble and have
+  several places to return and crack open once they buy the Glitch Shunt.
+
+---
+
 ## Batch 2026-10-12 — replays, two boss fights, and three features
 
 Tests for this batch are in `tests/Round6.test.js`, tagged by id. Rationale:

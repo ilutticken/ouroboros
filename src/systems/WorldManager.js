@@ -52,13 +52,11 @@ export class WorldManager {
         ]);
         this._baseRomSealed = new Set(this.romSealed);
         // SCANNER DOORS — the only hidden weak points in the game. Ordinary doors are
-        // always visible; the Topology Scanner exists for THESE: the finale door out of
-        // Cold Storage, the Deep-Sleep Booth pocket, and the ROM Vault. Hidden until
-        // swept (or ram-damaged, or broken).
+        // always visible; the Topology Scanner and Resonance Radar exist for THESE: the
+        // finale door out of Cold Storage, the ROM Vault, and the two Wilds pockets.
+        // (HUSH's Booth corridor {9,4}->{10,4}->{10,5} uses visible doors: HUSH is the gate.)
         this.scannerDoors = new Set([
             this.boundaryKey(5, -4, 'up'),   // Cold Storage -> Port 0 (the Act II door)
-            this.boundaryKey(9, 4, 'right'), // HUSH's post -> the Booth corridor
-            this.boundaryKey(10, 4, 'down'), // corridor -> the Booth
             this.boundaryKey(1, -5, 'down'), // the ROM Vault's one door (from {1,-4})
             // Upgrade pockets (decision: the Scanner reveals doors with PRIZES, not just
             // the finale key). Hash-positioned (forcedWeak, NOT scriptedDoors) so a blind
@@ -111,6 +109,9 @@ export class WorldManager {
             if (name === 'cache') continue; // carved via BOTH routes below
             this._carvePath(5, 0, room.x, room.y);
         }
+        // Guarantee the south door from Nibble's booth {11,-4} straight into her {11,-3}
+        // Glitch-Shunt dead-drop breaker room so her post-purchase tip always opens south.
+        this._carvePath(11, -4, 11, -3);
         // TWO guaranteed routes to Cache, so the fights never block the save point but
         // the intended sequence still happens:
         //  (a) the FIGHT GAUNTLET straight up x=5 — Localhost -> Denny rematch {5,-2} ->
@@ -265,6 +266,39 @@ export class WorldManager {
     // The boundaries that are still locked, as 'x,y-x,y' keys (the Lock Ledger's list).
     stillLocked() {
         return [...this.lockedDoors].filter(k => !this.brokenWalls.has(k));
+    }
+
+    // BL-032: All unopened visible (non-Scanner, non-keyed) doors touching any visited
+    // sector, as 'x,y-x,y' boundary keys — so the Lock Ledger shows every closed exit
+    // you've walked past, not just the 4 keyed vaults.
+    unopenedVisibleDoors(visitedRoomKeys = []) {
+        const out = new Set();
+        for (const rKey of visitedRoomKeys) {
+            const [rx, ry] = rKey.split(',').map(Number);
+            if (!Number.isFinite(rx) || !Number.isFinite(ry)) continue;
+            for (const dir of ['up', 'down', 'left', 'right']) {
+                const bKey = this.boundaryKey(rx, ry, dir);
+                if (!bKey) continue;
+                if (this.brokenWalls.has(bKey)) continue;
+                if (this.lockedDoors.has(bKey)) continue;
+                if (this.scannerDoors.has(bKey)) continue;
+                if (!this.getWeakPoint(rx, ry, dir)) continue;
+                out.add(bKey);
+            }
+        }
+        return [...out];
+    }
+
+    // Does (roomX,roomY) have at least one unbroken hidden Scanner door on its perimeter?
+    // Drives Resonance Radar's room-wide secret echo on entry (without naming which wall).
+    hasUnbrokenScannerDoor(roomX, roomY) {
+        for (const dir of ['up', 'down', 'left', 'right']) {
+            const key = this.boundaryKey(roomX, roomY, dir);
+            if (key && this.scannerDoors.has(key) && !this.brokenWalls.has(key) && this.getWeakPoint(roomX, roomY, dir)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Is a wall a ROM-sealed scripted door (bonk-proof; only breakWall opens it)?

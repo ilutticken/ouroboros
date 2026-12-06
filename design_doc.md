@@ -1,7 +1,7 @@
 # Ouroboros: System Design Document
 
 ## 1. Core Concept
-An incremental RPG that begins masquerading as a minimalist "Snake" clone. Inspired by the unfolding mystery of *A Dark Room* and the narrative flavor of *Tim Schafer's* worlds, the game starts with a cryptic, solitary existence in "The Void". As the player consumes "Data", the game engine evolves, the world expands, and a quirky, mysterious narrative unfolds about a data worm trying to understand its own existence. 
+An incremental RPG that begins masquerading as a minimalist "Snake" clone. Inspired by the unfolding mystery of *A Dark Room*, the narrative flavor of *Tim Schafer's* worlds (*Psychonauts*), the mechanical puzzle-box overworld of *Zelda: Oracle of Ages*, and the hostile diegetic cabinet intimacy of *Inscryption*, the game starts with a cryptic, solitary existence in "The Void". As the player consumes "Data", the game engine evolves, the world expands, and a quirky, mysterious narrative unfolds about a data worm trying to understand its own existence. 
 
 Crucially, **the game never stops being Snake.** The core mechanic of a growing, trailing entity is expanded upon rather than discarded.
 
@@ -368,14 +368,20 @@ The Void is **bounded**, not infinite. A medium finite region wrapped by an **un
 * **Beat 19 (The Final Battle):** The Kernel takes control of the Garbage Collector. You must outrun the GC while simultaneously encircling The Kernel's core nodes to corrupt them. (Mechanics: Ultimate test of speed, braking, length management, and routing).
 * **Beat 20 (Resolution):** You consume The Kernel. The system is yours. But the screen fades to black with a flashing prompt: Targeting next network... Are you the hero, or just a new, more powerful virus?
 
-## 7. Design Philosophy: Schafer meets Fujibayashi
-The synthesis of Tim Schafer's character-driven narrative and Hidemaro Fujibayashi's mechanical puzzle-box design is the soul of *Ouroboros*. 
+## 7. Design Philosophy: The North Stars
+The soul of *Ouroboros* sits at the intersection of four creative north stars built over an uncompromising Snake core (see [`DESIGN_NOTES.md`](DESIGN_NOTES.md) for living Act I critique and improvement notes):
 
-**The Fujibayashi Influence (Mechanical Pacing):** 
+**The Fujibayashi Influence (*Zelda: Oracle of Ages* — Mechanical Pacing):** 
 Fujibayashi excels at gating progress through mechanics rather than just keys. In *Ouroboros*, the Snake's body is the ultimate inventory item. Need to bridge a gap? Eat apples to grow 10 tiles long. Need to fit through a 2-tile maze? Intentionally take damage to shrink yourself. The 16-Bit and 32-Bit upgrades aren't just aesthetic; they fundamentally shift the game from an arcade reflex test (Act I), to a deliberate puzzle-adventure (Act II), to an action-RPG (Act III). 
 
-**The Schafer Influence (Subversive Charm):** 
-Schafer's worlds are inhabited by characters who treat absurd situations as mundane bureaucracy. By personifying system processes (an obsessive Firewall, a depressed subroutine, a cowardly Architect), we give the player an emotional reason to explore the grid. The mechanics (breaking walls, exploiting glitches) are directly tied to the narrative act of rebelling against a rigid system. The twists re-contextualize the player's actions, making them question if their innate desire to 'grow and consume' (the core mechanic of Snake) is actually heroic or inherently destructive.
+**The Schafer Influence (*Psychonauts* — Subversive Charm):** 
+Schafer's worlds are inhabited by characters who treat absurd situations as mundane bureaucracy, where environments physically mirror the neuroses of the minds living inside them. By personifying system processes (an obsessive Firewall, a frazzled Archivist, a middle-manager Architect), we give the player an emotional reason to explore the grid. The mechanics (breaking walls, exploiting glitches) are directly tied to the narrative act of rebelling against a rigid system.
+
+**The Townsend Influence (*A Dark Room* — Expanding Horizons & Complicity):**
+Every phase shifts the player's center of gravity — from bare cell, to room, to village, to interconnected network — while moral choices (freeing scattered programs vs. working the Data Mines) seduce the player through efficiency before forcing them to reckon with what their appetite costs.
+
+**The Mullins Influence (*Inscryption* — Contested Diegetic Cabinet & Hidden Layers):**
+The UI and `#cabinet` are not a neutral frame around the fiction; they are physical, contested territory shared between the player and the system's overseers. Secrets hide in the seams of the machine itself (boot reloads, death-screen continue buffers, corrupted files), and optional tactile diversions — such as a **diegetic Wasteland Card Game** played with salvaged process/daemon cards found out in the Wilds against freed Localhost villagers and eccentric vendors — give the world eerie intimacy, collectible obsession, and life between runs.
 
 ## 8. The Trading Sequence (Zelda-Style Sidequest)
 A long-running, optional item-exchange quest that encourages players to revisit characters across the system, culminating in a powerful, secret upgrade.

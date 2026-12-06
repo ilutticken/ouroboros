@@ -1279,24 +1279,24 @@ describe('Topology Scanner — hidden doors revealed by sweeping', () => {
     beforeEach(mountDom);
 
     // Only registered SCANNER DOORS are hidden now (ordinary doors are always visible).
-    // The Booth-corridor door at {9,4}->{10,4} is the canonical hidden specimen.
+    // The ROM Vault door at {1,-4}->{1,-5} ('up') is a canonical hidden specimen.
     function findHiddenWeakPoint(wm, dir) {
-        if (dir !== 'right') return null;
-        const wp = wm.getWeakPoint(9, 4, 'right');
-        return wp ? { rx: 9, ry: 4, wp } : null;
+        if (dir !== 'up') return null;
+        const wp = wm.getWeakPoint(1, -4, 'up');
+        return wp ? { rx: 1, ry: -4, wp } : null;
     }
 
     it('off-path weak points are hidden until revealed; the guided route is always shown', () => {
         const wm = newGame().worldManager;
         expect(wm.isWeakPointRevealed(1, 0, 'right')).toBe(true); // Hub->Localhost spine: visible
 
-        const hit = findHiddenWeakPoint(wm, 'right');
+        const hit = findHiddenWeakPoint(wm, 'up');
         expect(hit).toBeTruthy();
-        expect(wm.isWeakPointRevealed(hit.rx, hit.ry, 'right')).toBe(false); // hidden by default
-        wm.revealWeakPoint(hit.rx, hit.ry, 'right', 1000);
-        expect(wm.isWeakPointRevealed(hit.rx, hit.ry, 'right')).toBe(true);  // scanner-lit
+        expect(wm.isWeakPointRevealed(hit.rx, hit.ry, 'up')).toBe(false); // hidden by default
+        wm.revealWeakPoint(hit.rx, hit.ry, 'up', 1000);
+        expect(wm.isWeakPointRevealed(hit.rx, hit.ry, 'up')).toBe(true);  // scanner-lit
         wm.tickReveals(1200);
-        expect(wm.isWeakPointRevealed(hit.rx, hit.ry, 'right')).toBe(false); // fades out
+        expect(wm.isWeakPointRevealed(hit.rx, hit.ry, 'up')).toBe(false); // fades out
     });
 
     it('sweeping the body along a wall over a hidden door reveals it and pings once', () => {
@@ -1306,21 +1306,21 @@ describe('Topology Scanner — hidden doors revealed by sweeping', () => {
         game.state.upgrades.scanner = true;
         game.apple = { x: 200, y: 200 }; game.glitches = [];
 
-        const hit = findHiddenWeakPoint(game.worldManager, 'right');
+        const hit = findHiddenWeakPoint(game.worldManager, 'up');
         game.worldManager.currentRoomX = hit.rx; game.worldManager.currentRoomY = hit.ry;
-        const g = game.gridSize, right = game.ringRight - g; // col 18 — the interior cell against the right wall
+        const g = game.gridSize, top = game.ringTop; // row 1 — the interior cell against the north wall
         game.snake.body = [
-            { x: right, y: hit.wp.start },
-            { x: right, y: hit.wp.start + g },
-            { x: right, y: hit.wp.start + 2 * g }, // 3 segments draped over the door
+            { x: hit.wp.start, y: top },
+            { x: hit.wp.start + g, y: top },
+            { x: hit.wp.start + 2 * g, y: top }, // 3 segments draped over the door
         ];
 
-        expect(game.worldManager.isWeakPointRevealed(hit.rx, hit.ry, 'right')).toBe(false);
+        expect(game.worldManager.isWeakPointRevealed(hit.rx, hit.ry, 'up')).toBe(false);
         game.detectScannerSweep();
-        expect(game.worldManager.isWeakPointRevealed(hit.rx, hit.ry, 'right')).toBe(true);
+        expect(game.worldManager.isWeakPointRevealed(hit.rx, hit.ry, 'up')).toBe(true);
         expect(game.audio.playScannerPing).toHaveBeenCalledTimes(1);
         // Geometric with sweep length: 3 segments light it noticeably longer than the base.
-        expect(game.worldManager.scannerRevealRemaining(hit.rx, hit.ry, 'right')).toBeGreaterThan(350);
+        expect(game.worldManager.scannerRevealRemaining(hit.rx, hit.ry, 'up')).toBeGreaterThan(350);
 
         // Re-sweeping the same door does NOT re-ping (only fresh finds ping).
         game.detectScannerSweep();
@@ -1332,14 +1332,14 @@ describe('Topology Scanner — hidden doors revealed by sweeping', () => {
         game.audio.playScannerPing = vi.fn();
         game.state.unlocked.borders = true;
         game.state.upgrades.scanner = false; // not owned
-        const hit = findHiddenWeakPoint(game.worldManager, 'right');
+        const hit = findHiddenWeakPoint(game.worldManager, 'up');
         game.worldManager.currentRoomX = hit.rx; game.worldManager.currentRoomY = hit.ry;
-        const g = game.gridSize, right = game.canvas.width - g;
-        game.snake.body = [{ x: right, y: hit.wp.start }];
+        const top = game.ringTop;
+        game.snake.body = [{ x: hit.wp.start, y: top }];
 
         game.detectScannerSweep();
 
-        expect(game.worldManager.isWeakPointRevealed(hit.rx, hit.ry, 'right')).toBe(false);
+        expect(game.worldManager.isWeakPointRevealed(hit.rx, hit.ry, 'up')).toBe(false);
         expect(game.audio.playScannerPing).not.toHaveBeenCalled();
     });
 });

@@ -41,7 +41,8 @@ export function mountDom({ clearStorage = true } = {}) {
 export const DEFAULT_AUDIO_STUBS = [
     'init', 'playWub', 'playGlide', 'playDenied', 'playCorruptHit', 'playCrack',
     'playCrash', 'playBeep', 'playDeath', 'playMaterialize', 'playDoot', 'playBump',
-    'playScannerPing', 'setDuck', 'setMusicLayer', 'stopVoidAmbient', 'stopMusic',
+    'playScannerPing', 'playMineThud', 'setDuck', 'setMusicLayer', 'setMusicStemMode',
+    'setMusicTimbre', 'setMusicMix', 'stopVoidAmbient', 'stopMusic',
 ];
 
 // Build a GameEngine on a fresh canvas, already PLAYING.

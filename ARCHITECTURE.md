@@ -1,7 +1,8 @@
 # Ouroboros — Architecture & Design Rundown
 
 *A map of the codebase and the design it serves. For the full design intent see [design_doc.md](design_doc.md);
-for the current sprint plan see [act1_build_plan.md](act1_build_plan.md). This file is the orientation
+for the Act I critique, design north stars, and future hooks see [DESIGN_NOTES.md](DESIGN_NOTES.md);
+for the historical sprint plan see [act1_build_plan.md](act1_build_plan.md). This file is the orientation
 document: what exists, where it lives, and which rules hold it together.*
 
 ---
@@ -23,9 +24,10 @@ and the question *are you the hero, or just a more powerful virus?* in one image
 Architect) → Sentience (hub-and-dungeon RPG) → Ascension (idle/incremental). Act I covers phases 1–2
 and the doorway into 3.
 
-**The four pillars** (owner's statement of intent): an incremental game built on Snake, with the *feel*
-of **Zelda: Oracle of Ages**, the *writing* of **Psychonauts**, the *expanding gameplay* of **A Dark
-Room**, and a Snake core that never yields — **your body is a tool; you eat things to grow stronger.**
+**The five north stars** (owner's statement of intent): an incremental game built on Snake, with the
+*feel* of **Zelda: Oracle of Ages**, the *writing* of **Psychonauts**, the *expanding gameplay* of **A Dark
+Room**, the *diegetic cabinet intimacy & meta-systemic secrets* of **Inscryption**, and a Snake core that
+never yields — **your body is a tool; you eat things to grow stronger.**
 
 ---
 

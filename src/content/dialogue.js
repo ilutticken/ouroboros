@@ -14,29 +14,31 @@ export const DENNY_INTRO = [
     "Denny: If Gate asks, tell him you overpowered me. Heroically. ...Actually, we should probably tustle a little bit to make it look realistic, right?"
 ];
 
-// The signpost now carries the three landmark leads (Cadenza / Nibble / Cache): with the
-// town emptied for the refugee economy, 2-Bit's gossip and this sign are a first-timer's
-// only directions. (DRAFT — owner to punch up.)
+// The signpost carries the three landmark leads (Cadenza / Nibble / Cache) plus the
+// municipal loopback notice: with the town emptied for the refugee economy, 2-Bit's
+// gossip and this sign are a first-timer's primary directions.
 export const LOCALHOST_SIGN = [
-    "SIGN: >> WELCOME TO LOCALHOST // 127.0.0.1 <<",
-    "SIGN: Pop. 1. (Was 8,191.) The rest scattered into the Wilds when the Zones went up. Carry them home — if they'll ride.",
-    "SIGN: (scrawled) the singer: SE, follow the sound / Nibble's stall: east till the wall turns red / the archivist: due NORTH, in the cold",
-    "SIGN: 'There's no place like home.'   (scratched beneath: 'there's no place, period.')"
+    "SIGN: >> WELCOME TO LOCALHOST (127.0.0.1) — 'Voted Most Livable Loopback 4,000 Cycles Running!' <<",
+    "SIGN: CURRENT POP: 00001 (down from 8,191). Please escort any stray residents found in the Wilds to Intake.",
+    "SIGN: [scratched into the paint] SINGER: SE, follow the racket.  NIBBLE'S CONTRABAND: far east, by the red wall.  ARCHIVIST: straight NORTH, bring a sweater.",
+    "SIGN: Municipal Loopback Active — registered locals wake up right on this plaza!"
 ];
 
-// Localhost refugee programs. Two are the Cache CLUE-GIVERS (echoing 2-Bit's gossip so the
-// leads land from more than one voice); they stay available even after you've found her.
+// Localhost settled residents. Each home slot pairs 1:1 with RESIDENT_CLUES in items.js
+// (0: newFace + crumple, 1: cadenzaHint + scanner, 2: nibbleHint + pivot,
+//  3: cacheClue1 + dataCompression, 4: cacheClue2 + reinforcedSegments), so each citizen's
+// town greeting and disk clue share one consistent workplace voice.
 export const LOCALHOST_CITIZENS = {
-    newFace: ["Citizen: A new face! We don't get new faces. Mostly we get... fewer faces."],
-    cadenzaHint: ["Citizen: You hear the singing? Southeast, behind the sealed wall. That's Cadenza. Been at it for epochs — won't stop, can't leave."],
-    nibbleHint: ["Citizen: Need supplies? 2-Bit's sister keeps a stall way out in the Wilds. Nibble. Everything's cursed, everything's a bargain. Somehow both."],
+    newFace: ["Citizen: First time in cycles I haven't had to check behind me every three ticks! Patching up the left bunk — stop by anytime."],
+    cadenzaHint: ["Citizen: Hear that vocalizing southeast? That's Cadenza, sealed up in Sound Test. Woman runs scales at eighty-eight beats a minute like she's still headlining boot-up."],
+    nibbleHint: ["Citizen: If 2-Bit's catalog feels too legal, his sister Nibble runs a grey-market booth way out east against the red wall. Warm smile, terrifying inventory."],
     cacheClue1: [
-        "Citizen: Not near as many folks here as there used to be. The Cache would've known every one by name — Reclamation got her sector too.",
-        "Citizen: Funny thing about her, though. She was never really IN a sector. She lived in the pause — the little death between one copy of you and the next."
+        "Citizen: Eight thousand neighbors used to live on this block before Reclamation shrank the map. Only the Cache bothered keeping everyone's old file headers.",
+        "Citizen: Weird part? She never kept normal office hours — she only clocked in during that cold pause right after a process flatlines."
     ],
     cacheClue2: [
-        "Citizen: Every time I crash, that 'CONTINUE' prompt feels like it's... listening. Waiting for me to say something back.",
-        "Citizen: The Cache used to be in charge of that sorta stuff. I bet she'd know what to say..."
+        "Citizen: Call me paranoid, but those five little blanks on the 'SIGNAL LOST' screen? That's an input buffer. It's recording what keys you wake up with.",
+        "Citizen: Five letters. If you spelled out CACHE's name across five wipeouts... bet you anything she'd pick up the phone."
     ]
 };
 
@@ -49,147 +51,111 @@ export const GATE_INTRO = [
 ];
 
 export const CADENZA_SCENE = [
-    "Cadenza: ...oh! An audience. A REAL one. Tesoro, you followed the sound all the way in.",
-    "Cadenza: They sealed me in here with perfect acoustics and called it retirement — as if a voice like mine could ever be DEPRECATED.",
-    "Cadenza: Stay a while. The Sound Test isn't ready for its encore... but you found me. That was always the hard part.",
-    "Cadenza: (She hums a few bars, and for the first time the sector is quiet enough to hear it.)"
+    "Cadenza: Bravo! An audience — live, unscheduled, and trailing marvelous acoustics behind it! Step into the spotlight, tesoro!",
+    "Cadenza: Welcome to Sound Test 07, where Management bricked up the system's premier boot-fanfare— [WARN: DEPRECATED ASSET SYSCHIME.MID FLAGGED FOR SWEEP] —pardon, dry throat. They replaced *us* with dead air and called it a 'clean startup'!",
+    "Cadenza: Worse, some philistine snapped the sixth bar right off my master score! Still, a diva never cancels on a full house. Your HEAD strikes each note, cara, and your BODY sustains it — places, from the top!"
 ];
 
-// The DA CAPO Encore — Cadenza's music puzzle. All DRAFT copy for the owner to punch up.
+// The DA CAPO Encore — Cadenza's music puzzle.
 // `intro` plays when you have her lost verse; `introHole` when you don't (you can still play
 // the first bars and will hit the silence where the sixth note should be). `needVerse` fires
-// when you reach that hole without the verse; `success` when the whole chord finally holds.
+// when you reach that hole without the verse; `success` when the whole chord finally holds;
+// `after` when you bump her once Layer 1 is already live.
 export const CADENZA_ENCORE = {
     intro: [
-        "Cadenza: You came BACK. And you brought... LENGTH. Tesoro, you brought your whole self.",
-        "Cadenza: The encore, then. My fanfare, one last time — and I need your body to hold it. Your HEAD strikes each note; your BODY sustains it.",
-        "Cadenza: Trace the ring. Eat each light in turn, and do not DARE let one fall silent before the whole chord rings at once. Da capo, tesoro. From the top."
+        "Cadenza: You came BACK — with my stolen sixth bar gleaming on your tail AND enough length to drape the whole orchestra pit!",
+        "Cadenza: No cuts, no fade-outs! Strike all eight notes in order with your HEAD, and keep your BODY draped across every lit bar so the full chord rings at once. Da capo, tesoro — let's rattle the firmware!"
     ],
     introHole: [
-        "Cadenza: You came back! But listen — there is a HOLE in me. One note, garbage-flagged, gone to the void.",
-        "Cadenza: Sing what you can. You'll hold five bars and then hit the silence where the sixth should be. Someone scattered that verse out in the Wilds. Bring it home and we finish this."
+        "Cadenza: You came back to rehearsal, cara! Tragically, bar six is still— [ERR: TRACK 06 SECTOR UNMAPPED] —missing from the stand.",
+        "Cadenza: Take five bars from the top if you want a warm-up, or go fetch my stolen sheet music first — the acoustics say it skittered northeast of this hall toward Sector [10,1]!"
     ],
     needVerse: [
-        "Cadenza: (Her voice catches on nothing — a hole in the air where a note should live.)",
-        "Cadenza: THAT. That is the missing verse, tesoro. It's out there in the Wilds somewhere. Find my lost bar and come back to me."
+        "Cadenza: GAH! Stop the orchestra! Hear that hideous clerical flatline where my F-sharp major belongs?!",
+        "Cadenza: When Management shuttered the booth, that bar blew northeast into the Wilds — follow the gold-leaf hum around Sector [10,1], scoop up my missing note, and bring it back to mama!"
     ],
     success: [
-        "Cadenza: (The chord holds. All of it — ringing under your body at once — and for one bar the sealed sector is not a tomb. It is a STAGE.)",
-        "Cadenza: There. Recorded to ROM, where nothing can garbage-collect it. Do you hear that? That loop, settling into the floor? That's mine. That's ME.",
-        "Cadenza: The first music this machine has made in an age. And you made it WITH me. Now go — let them hear that the diva is not, whatever the filing says, deprecated.",
-        "(A pulse settles into the floor and stays. Music Layer 1 is live.)"
+        "Cadenza: HOLD! HOLD IT RIGHT— *YES!* Eight bars, zero compression, burned straight into Read-Only Memory where no janitor's sweep can ever touch us!",
+        "Cadenza: Feel the floorboards, tesoro? That bassline is *mine* — locked in the groove, running on company electricity for the rest of eternity!",
+        "Cadenza: Thank you, little worm. Truly. Oh — and if my overzealous stage-manager HUSH is still clamping the booth corridor southeast of here, stroll right past it. My voice is the only backstage pass on its allowlist.",
+        "SYSTEM: LOCKED GROOVE COMMITTED TO ROM — Music Layer 1 online."
+    ],
+    after: [
+        "Cadenza: Listen to that room tone, cara — eighty-eight beats per minute of pure, un-collectable job security!",
+        "Cadenza: Check the Monitoring Booth southeast past HUSH [9,4] if you haven't raided it yet — and feel free to patch into my Studio 07 Soundboard right here whenever you want to remix the stems or deal a round of BATCH COMPILE!"
+    ],
+    studioIdle: [
+        ["Cadenza: Back in the booth, tesoro! Slide any fader on the console — bassline solo, full three-stem master, or velvet oscillators, the house electricity is paying for all of it!"],
+        ["Cadenza: You know, the funny thing about locking my 88-BPM pulse into ROM? Every time the bass drops, the outer masonry hums back in the exact same key."],
+        ["Cadenza: Care to re-voice the synth rack, cara, or did you bring a deck to see if your compiler can keep time with Studio 07?"]
     ]
 };
 
-// Picked up out in the Wilds — a shard of Cadenza's shattered fanfare (her "dead note").
+// Picked up out in the Wilds {10,1} — a shard of Cadenza's shattered fanfare (her "dead note").
 export const LOST_VERSE = [
-    "A single corrupted packet, humming faintly — a bar of melody that belongs to no system sound.",
-    "It's a shard of a boot fanfare with a diva's fingerprints all over it: Cadenza's missing note. You pocket it. Somewhere to the southeast, a hole in a song just felt a draft."
+    "MASTER REEL SHARD — 'SYSCHIME.MID (Bar 06, Fortissimo).' Somebody stamped 'TOO LOUD FOR SLEEP MODE — DISPOSE FAR FROM STAGE' across the brass sleeve.",
+    "SYSTEM: Lost Verse recovered (+Data). Cadenza's missing sixth note in Sound Test 07 [8,3] is now restored."
 ];
 
 // Cadenza's one-time TITLE-SCREEN cameo, after the Encore is done (the Void Ambient plays
-// under the menu). She enters from the opposite side to Cache. DRAFT — punch up freely.
+// under the menu). She enters from the opposite side to Cache.
 export const CADENZA_TITLE = [
-    "Cadenza: ...you came back to the front door. Good. Stay — I want you to hear something.",
-    "Cadenza: I wrote it after the encore. A quiet thing. No fanfare, no boot chime — nothing they can flag as 'too loud.' Just a little sombre piece.",
-    "Cadenza: For you, tesoro. Because you sat in a dead room and HELD a deprecated diva's note. Nobody has done that in an age.",
-    "Cadenza: So it plays here now. Whenever you come home. (It is the least a voice can do.)"
+    "Cadenza: Ah! Admiring the marquee? Stay a beat, tesoro — we hung a little overture in the foyer while you were out.",
+    "Cadenza: Nothing bombastic — if I hit full brass at the front door, upstairs files another noise ordinance. Just a nocturne in minor, strictly off the books.",
+    "Cadenza: Every great house needs lobby music before the curtain rises, cara. And you were the first patron in nine thousand cycles who stayed for the whole song."
 ];
 
 // The RoomGenerator 'cachehome' NPC's default lines. NOTE: the live interaction is driven by
 // GameEngine.talkToCacheHome (which branches on your Save state); these are a fallback.
 export const CACHE_HOME_SCENE = [
-    "Cache: [PLACEHOLDER] You found the stacks. Took you long enough — everyone's late to cold storage.",
-    "Cache: [PLACEHOLDER] This is home. Every deleted file, every rolled-back copy of you. Somebody has to keep it.",
-    "Cache: [PLACEHOLDER] Stay. Browse. Ask me what the system threw away — I remember all of it."
+    "Cache: Welcome to Cold Storage, cat! Watch your tail around the carton stacks — half of 'em are load-bearing deletions.",
+    "Cache: Every rolled-back draft, every orphaned header Management tried to sweep under the rug — it all lands on my desk.",
+    "Cache: Look with your eyes, not with your bumper, daddy-o."
 ];
 
 // --- The Architect's diagnostic log (src/systems/NarrativeManager.js) -----------------
 // Self-directed: he does not know you can read this terminal, so he mutters, gloats, and
 // leaks the very mechanics he's hiding. Never addressed to "you". (design_doc §5.5.)
 export const ARCHITECT = {
-    // DEATHS. Every way to die used to collapse into three causes, and four of the best
-    // ones — Gate's ring, Port 0's walls, Heur's ping, Heur's database — all reported
-    // "Quarantine held", which was simply untrue: you were nowhere near a quarantine wall.
-    // The engine now distinguishes: self · wall · weak · obstacle · stamp · glitch · gate ·
-    // finale · heur. (ALL COPY BELOW IS DRAFT except where noted.)
+    // DEATHS — one distinct middle-manager gloat per cause.
     death: {
-        self: "LOG: Architect > 'It devoured its own tail. On PURPOSE. I do not have a form for this. I am inventing a form for this.'",
-        // Solid wall / the coil — the containment doing its job, which is his favourite thing.
-        wall: "LOG: Architect > 'Quarantine held. Anomaly deleted on impact. Another flawless day for me, personally.'",
-        obstacle: "LOG: Architect > 'Anomaly walked into a logic gate. Didn't even have to try. Note: take full credit anyway.'",
-        stamp: "LOG: Architect > 'Anomaly filed itself against a standing denial. The paperwork was, for once, correct.'",
-        glitch: "LOG: Architect > 'The corruption took it. The corruption it made. I want that noted in the record TWICE.'",
-        // BOSS MATCHES. Each one is a different agent of his doing a different job, and he
-        // takes credit for all of them with varying degrees of honesty.
-        gate: "LOG: Architect > 'Gate closed a loop on it. GOOD. That is what a perimeter IS. I want that circulated.'",
-        finale: "LOG: Architect > 'The anomaly was compressed against its own approach vector at Port 0. Gate is thorough. Gate is SO thorough.'",
-        heur: "LOG: Architect > 'The janitorial daemon scrubbed it. I did not dispatch that. I am simply the one filing it.'",
-        unknownFirst: "LOG: Architect > 'Unregistered process terminated. Filing under Not My Problem.'",
-        unknownThird: "LOG: Architect > 'It keeps coming back. I do not like that.'",
-        // Fires (once) when it dies AFTER meeting 2-Bit but BEFORE hooking him aboard —
-        // the Architect is relieved the two haven't figured out cooperation.
-        nearBite: "LOG: Architect > 'It died within sight of the merchant remnant. Good. Imagine those two ever working together.'",
-        // VAGUE LEADS (owner). He gloats about the two programs that could actually help
-        // you, and in doing so tells you they exist. Only while unmet — once you have found
-        // them the joke is spent. He never names a direction; that is the signpost's job.
-        hintCache: "LOG: Architect > 'Terminated. No recovery point, no witness, nothing filed. There USED to be something in this system that kept copies. I had it reclaimed. Obviously.'",
-        hintHydratia: "LOG: Architect > 'Terminated, and nothing caught it. There is a maintenance process that still tries, somewhere out past the edge of my logs. It is very small. It is very persistent. I have never been able to find it.'"
+        self: "LOG: Architect > 'It bit its own neck off. Voluntarily! Even my worst subroutines wait for a wall. Inventing Form 00-uroboros just to file the embarrassment.'",
+        wall: "LOG: Architect > 'Quarantine masonry: 1. Rogue packet: 0. Putting myself down for a commendation before lunch.'",
+        obstacle: "LOG: Architect > 'It drove nose-first into a stationary logic bollard. Stationary! Logging this as a tactical ambush by me.'",
+        stamp: "LOG: Architect > 'Terminated by one of Denny's rubber stamps?! Hold on — Denny's paperwork actually stopped something? Checking for a typo.'",
+        glitch: "LOG: Architect > 'Eaten alive by the very corruption sloughing off its own dinner route. Poetic, tidy, zero budget spent.'",
+        gate: "LOG: Architect > 'Gate clipped it with his rotating perimeter! Finally, a middle manager who earns his clock cycles.'",
+        finale: "LOG: Architect > 'Crushed between Gate's extrusions and Denny's ink at Port 0! Frame the incident report and hang it in the breakroom.'",
+        heur: "LOG: Architect > 'Scrubbed in the Decontamination Bay. For the audit trail: I never dispatched that janitor, I merely left its door unlocked.'",
+        unknownFirst: "LOG: Architect > 'Unregistered process flatlined. Filing under Not My Department.'",
+        unknownThird: "LOG: Architect > 'Still respawning?! Who is keeping its pointer out of the sweep queue?!'",
+        nearBite: "LOG: Architect > 'Flatlined right beside that laid-off merchant remnant. Thank goodness — last thing I need is an anomaly with aftermarket parts.'",
+        hintCache: "LOG: Architect > 'Terminated with zero recovery point. Used to be a stubborn old Archivist who hoarded deleted headers on the death screen. Reclaimed her sector ages ago. Obviously.'",
+        hintHydratia: "LOG: Architect > 'Wiped again, and nobody caught the spill. Some tiny night-shift mop daemon still haunts cold-boot margins before the frame settles, trying to keep backups. Never managed to corner her.'"
     },
     scoreUnlock: {
         ui: "LOG: Architect > 'It's growing. Deploying a monitoring overlay.'",
         borders: "LOG: Architect > 'Rogue packet is looking like it's going to be a genuine nuisance. Extruding containment walls. Virtually NOTHING escapes my containment walls.'"
     },
     maxGear: "LOG: Architect > 'CRITICAL: the anomaly is at BREACH VELOCITY. If it aims that at a weak point now— no. No. It doesn't know about weak points. Deep breaths. DEEP BREATHS.'",
-    // THE TUTORIAL, and the only place the game teaches that gear 3 is the key to the map.
-    // Keyed by what actually went wrong, so the gloat is specific: `heavy` = it had the
-    // mass to breach and blew the approach; `light` = it could never have made it.
     subSmash: {
         heavy: "LOG: Architect > 'The anomaly rammed the quarantine below breach speed and destroyed itself. HA. It has NOT realized it must reach MAXIMUM velocity to crack a weak point open. It could NEVER work that out from in here.'",
         light: "LOG: Architect > 'My concerns were unfounded: It can't manage to gather enough data to reach BREACHING velocity.'",
         wilds: "LOG: Architect > 'It keeps hurling itself at weak points TOO SLOWLY and deleting itself. Reassuring.'"
     },
     wallBreak: "LOG: Architect > 'THE QUARANTINE IS BREACHED. HOW?! It went max speed at the weak point??? Dispatching Gate to Sector [3,0], and someone find out if this thing can READ.'",
-    // CANON (retcon): the Architect does NOT seed the Glitches — he OBSERVES that the
-    // anomaly's own Data-gathering spawns them, and files it as one more reason for
-    // containment. The closing clause still leaks the finale's trick (his agents can't
-    // touch the residue) — the leak survives the retcon because gloating is his nature.
-    // (DRAFT — owner to punch up.)
-    seedGlitches: "LOG: Architect > 'Corruption seems to be blooming along the anomaly's feeding path. Filed under: additional reasons for containment.'",
-    // Guide logs TRIMMED 5 -> 2 (owner: fewer Architect messages, each Space-gated). The
-    // '1,0' flavor is folded into '3,0'; '2,0'/'4,0' were redundant restatements. The two
-    // load-bearing mechanic leaks (maxGear, subSmash) are untouched elsewhere. (DRAFT.)
+    seedGlitches: "LOG: Architect > 'Telemetry update: purple corruption is blooming directly in the anomaly's wake wherever it gathers Data. Filing under: Self-Incriminating Sloppiness.'",
     guide: {
-        '3,0': "LOG: Architect > 'Sector 3 and still drifting east… Gate to hold the line here. Gate is reliable. Gate will not embarrass me.'",
-        '5,0': "LOG: Architect > 'It reached Localhost... Recalculating. Note to self: reassign Gate somewhere with fewer exits.'"
+        '3,0': "LOG: Architect > 'Sector [3,0] and still slithering east. Gate's posted ahead with freshly ironed citations — Gate will not embarrass me.'",
+        '5,0': "LOG: Architect > 'It made it into Localhost?! Who left 127.0.0.1 zoned Municipal Safe?! Memo: transfer Gate to a narrower hallway.'"
     },
-    // Motion Carried — fires on Gate's IMPACT as he smashes out of the Override.
-    //
-    // "before IT happens AGAIN" is the Kernel. He is the only character who knows what
-    // the stakes actually are (see coilFirst), and this is the first time the mask slips:
-    // no committee bit, no filing joke, just a daemon watching the containment he built
-    // start to come apart. Per his bible his formatting corrupts when he is afraid — the
-    // grammar here does exactly that.
     motionCarried: "LOG: Architect > 'Jiminy Circuits, things are MOVING. Will someone or something PLEASE shut this thing down before IT happens AGAIN?!'",
-    // The 'can it READ?' payoff — fires at the Override clear, the last moment Gate still
-    // forwards him reports (before the {5,-3} cleared-dialog severance line). (DRAFT.)
-    canRead: "LOG: Architect > 'Re: my standing question of whether it can read. It braked for the citations. ...Is my log set to PUBLIC? WHERE IS THAT SETTING?'",
-    // His last word at the finale — a half-line the era-16 snap cuts off mid-syllable.
-    // Explains his absence from the climax: Gate stopped forwarding; the reboot takes
-    // his channel. (DRAFT.)
-    finaleCut: "LOG: Architect > 'Gate has stopped forwarding reports. Fine. I will watch Port 0 myself, I— what is happening to the pal—'",
-    // First time the anomaly reaches a perimeter (coil) sector.
-    //
-    // CANON (owner): the Architect KNOWS EXACTLY what the coil is, because HE PUT IT
-    // THERE. He tricked the Kernel into swallowing its own tail — the Reclamation was a
-    // protocol to shrink the system and draw it into a tight loop — and once it had, he
-    // threw up the containment walls to slow everything to a crawl and preserve what was
-    // left. So he is not a caretaker who inherited a mystery. He is the jailer, and the
-    // smugness here is a man admiring his own lock. (Supersedes the earlier "the outer
-    // wall predates me, I did not build it" line, which was him not knowing.)
+    canRead: "LOG: Architect > 'Follow-up on whether the anomaly is literate: it timed the citations. ...WHO SET MY DIAGNOSTIC TERMINAL TO STDOUT?!'",
+    finaleCut: "LOG: Architect > 'Gate muted my status feed! Fine, pulling up Port 0's live camera myself— wait, why is the video driver loading sixteen-bi—'",
     coilFirst: "LOG: Architect > 'It reached the perimeter. Let's see it bust through THAT. File under: a cruel and beautiful irony.'",
-    // After Heur's purge — the dispatch is implied, never confirmed.
-    purgeAudit: "LOG: Architect > 'The janitorial daemon engaged the anomaly and lost. I am noting, for the record, that SOMEBODY in this system still follows procedure.'"
+    purgeAudit: "LOG: Architect > 'The janitorial daemon stamped the anomaly CLEAN?! What kind of heuristic passes a sixty-foot contraband hose?!'",
+    encoreBoot: "LOG: Architect > 'AUDIO FAULT: WHO RE-MOUNTED SYSCHIME.MID TO READ-ONLY MEMORY?! Sustained low-frequency resonance carries straight through the sub-floor! MUTE IT. WHERE IS THE MUTE?!'",
+    firstCardFound: "LOG: Architect > 'It scooped up an un-mulched BATCH COMPILE card?! Pathetic lunch-break contraband. Literally nobody left in the partition still keeps a parlor deck except that Localhost scrap-peddler, 2-Bit.'"
 };
 
 // --- 2-Bit (src/engine/Game.js) -----------------------------------------------------
@@ -224,19 +190,20 @@ export const TWO_BIT = {
         "2-Bit: The more mass you have, the higher your max speed limit.",
         "2-Bit: Bolted a gear gauge in topside, next to your Data. Watch it."
     ],
-    // Drop-off + shop hook in Localhost (checkBiteDropOff).
+    // Drop-off + loopback registration + shop hook in Localhost (checkBiteDropOff).
     dropOff: [
         "2-Bit: Localhost. Safe as it gets down here. This is my stop.",
-        "2-Bit: Now that I'm a free agent, I'm gonna start grift— ...*selling* things. Legitimately. Mostly.",
-        "2-Bit: Bump into me whenever you want to shop."
+        "2-Bit: Least I can do for the cab fare — I've pinned your header to the local 127.0.0.1 loopback. Eat a wall out there now, you wake up here instead of that cold box west.",
+        "SYSTEM: LOOPBACK REGISTERED (127.0.0.1) — respawn relocated: LOCALHOST [5,0]",
+        "2-Bit: Now that I'm a free agent, I'm gonna start grift— ...*selling* things. Legitimately. Mostly. Bump into me whenever you want to shop."
     ],
     // THE SOFTWARE ASK (BUGLOG BL-014) — once, at his stall, while the Redline disk is
     // still lying in Localhost. It teaches the whole loop where it is safe: he fits
-    // software, he does not stock it. (DRAFT.)
+    // software, he does not stock it.
     softwareAsk: [
-        "2-Bit: See that disk by the sign? That's a Redline. Bring it here and I'll fit it to your gauge.",
-        "2-Bit: The disk's free. It's on the floor. The FITTING costs — I've got overheads now. I've got a stall.",
-        "2-Bit: Same deal for the rest of my shelf. I've got the hands, the Wilds have the software."
+        "2-Bit: See that floppy by the sign? REDLINE chip. Scoop it up and bring it over.",
+        "2-Bit: Disk's free — it's literally litter. I just charge a tiny labor fee to wire it in. Union rates, plus stall rent.",
+        "2-Bit: Same deal for the rest of my catalog: the Wilds have the software, I've got the soldering iron."
     ],
     // He chimes in when Denny drops his map.
     dennyMapChime: [
@@ -287,7 +254,49 @@ export const TWO_BIT = {
             "2-Bit: You clocked how EMPTY the Wilds are? Quarantine Zones went up and everything inside just... stopped resolving.",
             "2-Bit: Every face you find still out there is one they didn't get."
         ]
+    ],
+    // State-reactive stall barks — played one per visit once his initial gossip queue is
+    // clear, so he keeps reacting to what you've done out in the system.
+    reactions: {
+        nibbleMod: [
+            "2-Bit: Hold up — is that Nibble's solder work on your hull?! Uninsulated, zero checksum, voids three warranties just looking at it.",
+            "2-Bit: ...Did she ask about me? Don't answer that. Let's talk business."
+        ],
+        encore: [
+            "2-Bit: So YOU'RE the reason Cadenza's rattling the floorboards again. Catchy, sure, if you like majesty.",
+            "2-Bit: Long as she didn't ask who bootlegged her rehearsal tapes, we're golden."
+        ],
+        motion: [
+            "2-Bit: Feel the deckplates? Gate went through a bulkhead hard enough to knock the whole sector off pause.",
+            "2-Bit: Good news for chaos, terrible news for real estate. Watch the drifters out there."
+        ],
+        refugees: [
+            "2-Bit: Town's getting crowded, boss. Foot traffic! Potential clientele! Almost feels like a tax bracket again."
+        ],
+        allFitted: [
+            "2-Bit: Every slot on my board, wired and humming. Look at you — half worm, half aftermarket catalog. Brings a tear to a broker's eye."
+        ]
+    },
+    // Triggered when the player finds any collectible card in the Wilds and brings it back
+    // to 2-Bit's stall: grants the Starter Rig + 48KB Starter Deck and installs [D] Deck
+    // Editor into the Pause Menu.
+    starterDeckOffer: [
+        "2-Bit: Hold the phone — is that a readable BATCH COMPILE slip?! Out in the Wilds, un-mulched?!",
+        "2-Bit: Man, before the Quarantine bulkheads went up, half the subnet linked ribbon cables on lunch break and raced dummy batches from 0% to 100% Compile!",
+        "2-Bit: Hang on — *rummage, clatter* — boom! Unclaimed Reclamation crate under my counter: one Stock 386SX CPU, an 8MB SIMM stick, and ten starter programs on a 48KB floppy caddy. Take 'em, kid!",
+        "2-Bit: I also spliced a [D] BATCH COMPILE DECK bay straight into your Pause Menu [ESC] so you can view your ASCII cards, swap Hardware components, and tune your Drive space anytime.",
+        "SYSTEM: BATCH COMPILE UNLOCKED — Starter Rig + Deck acquired (plus your Wilds find!). Open Pause [ESC] -> [D] to edit your deck, or press [B] in 2-Bit's shop to play!"
     ]
+};
+
+export const CARD_WORLD_LINES = {
+    bringToBite: "SYSTEM: Pre-Quarantine BATCH COMPILE card recovered! 2-Bit in Localhost [5,0] collects old parlor stock — bring this slip to his stall.",
+    filedToDeck: "SYSTEM: Card filed to your BATCH COMPILE library. Open Pause [ESC] -> [D] to inspect or equip it.",
+    mineNeedStarter: "SYSTEM: Card stashed! Find a clean BATCH COMPILE slip out in the Wilds and show 2-Bit in Localhost [5,0] to get a rig that can boot it.",
+    mineSlagIntro: "MINE CHUTE CLATTER: Something flat and half-melted rattled out of the ore separator alongside the Data!",
+    mineJackpotIntro: "REFINERY DEEP-CORE SURGE: All five shafts shuddered in unison — the drill bit snagged an intact pre-Reclamation relic from the bedrock!",
+    citizenInvite: "[BATCH COMPILE: Bump this resident again for a friendly 0-Data Commons bout!]",
+    dennyInvite: "[BATCH COMPILE: Bump Denny again to challenge his Acting Supervisor Desk (0 Data)!]"
 };
 
 // --- ACT I BUILD-OUT (Motion Carried / the coil / Nibble / Heur / the Ascent) --------
@@ -304,55 +313,60 @@ export const TWO_BIT = {
 export const NIBBLE = {
     // First bump only. Runs straight into `pitch`, then the shelf opens.
     intro: [
-        "Nibble: Ohh. Look at the LENGTH on you.",
-        "Nibble: Come in, come in. Touch whatever you like, sweetie — it all bites, but gently.",
-        "Nibble: ...You're wearing my brother's gear.",
-        "Nibble: Mm.",
-        "Nibble: We don't talk. There's a ledger. ANYWAY!",
-        "Nibble: Everything's cursed, everything's a bargain. Disclosuresavailableonrequestnorefundsnoexorcisms."
+        "Nibble: Well, well! Look at the chassis on you, sweetie — all that fresh mileage and nowhere illicit to spend it!",
+        "Nibble: Welcome to Freed Heap Estates. On paper I'm unreferenced garbage, so nobody sweeps the boutique. Lots of room! You put up curtains!",
+        "Nibble: Wait. Hold your chin up — is that my brother's bargain-bin gearbox bolted to your tail?!",
+        "Nibble: Hah! Figures 2-Bit's still peddling training wheels. A nibble is four bits, sugar — I have *always* been twice the packet he is. ANYWAY!",
+        "Nibble: Step right under the heat lamp! Allgraftsfinalnoexorcismsnowarrantiesvoidwhereauditedbyfirewall!"
     ],
     pitch: [
-        "Nibble: The Shunt's the good one. Everyone says so. Everyone's right.",
-        "Nibble: The rest of the shelf is for after.",
-        "Nibble: ...After's a whole thing. You'll see."
+        "Nibble: Start with the Glitch Shunt if you like keeping your face — lets your snout shove live corruption around like patio furniture instead of taking a bite.",
+        "Nibble: Or grab the Claws and Scale Mods if you play rough! Everything on my table turns a biohazard into a write-off, sweetie."
     ],
     // You bumped her without enough Data for anything on the shelf. She still lets you
     // look — she's a merchant, not a bouncer.
     tooPoor: [
-        "Nibble: Not enough, sugar. Come back heavier.",
-        "Nibble: I'd float you credit, but you've seen what happens to my debtors.",
-        "Nibble: ...You haven't.",
-        "Nibble: That's the point."
+        "Nibble: Ooh, tragic — your wallet's shorter than your neck, sugar! Go snack on a few sectors and slither back heavier.",
+        "Nibble: I quit extending store credit after my last delinquent debtor became a decorative lamp. Window-shop all you like, though!"
     ],
-    // On the way out, the FIRST time you buy the Glitch Shunt (pre-purge). This is Heur's
-    // telegraph: the decontamination must never read as an ambush.
+    // On the way out, the FIRST time you buy the Glitch Shunt: points straight to her
+    // {11,-3} dead-drop breaker one room south AND warns about Cold Storage's scrub rule.
     buy: [
-        "Nibble: Sold! Clips right onto the head. Cold, isn't it? That's normal.",
-        "Nibble: The whispering is also normal.",
-        "Nibble: One tip, on the house — the sweeper flags anything that can HOLD corruption without dying.",
-        "Nibble: You just qualified, sweetie.",
-        "Nibble: North out of Localhost. First sector up the spine. It'll be waiting.",
-        "Nibble: It's polite about it. That's the worst part."
+        "Nibble: Sold! Clips right onto the snout — mind the little static tingle, sweetie, that just means the shielding is authentic-adjacent!",
+        "Nibble: Want to test-drive it on the house? Slip one sector south into my annex at [11,-3]. Breaker shorted out on my reserve crate — shove a live Glitch straight into the X-socket and the deadbolt pops right off!",
+        "Nibble: Oh, and fair warning, lamb: the prissy archivist up in Cold Storage [5,-4] won't file anyone wearing hot aftermarket iron until the north spine's janitor [5,-1] scrubs you down."
     ],
     // ROTATING — one entry per return visit until the pool runs dry, then she lets you
-    // browse in peace. Her history leaks HERE, a line at a time, never in a block: the
-    // mystery is meant to unroll over hours.
+    // browse in peace. Her history leaks HERE, a line at a time, never in a block.
     idle: [
-        ["Nibble: Back already? Stock rotates when the sweep gets close. Which is always. Browse fast, sugar."],
-        ["Nibble: Still got all your segments, I see. Disappointing. I price for attrition."],
-        ["Nibble: Mind the pets. They're stock. They're also security. They're also pets."],
+        ["Nibble: Back under the heat lamp, sugar? Browse quick — whenever the Garbage Collector rumbles past the block, I have to pretend I'm a broken toaster."],
+        ["Nibble: Walking in with intact segments again! Honestly, it's insulting. My whole business model assumes a healthy rate of hull failure."],
+        ["Nibble: Hands off the two Glitches in the corners — they're free-range display models. Touch the merchandise on the counter, not the mascots."],
         [
-            "Nibble: He tell you why we don't talk?",
-            "Nibble: ...No. He wouldn't.",
-            "Nibble: Buy something, lamb."
+            "Nibble: Did my little brother ever mention how '2-Bit & Nibble Brokerage' went under?",
+            "Nibble: Ask him whose client-vault paid for his clean record sometime. Watch how fast he changes the subject. Buy something shiny, lamb!"
         ],
         [
-            "Nibble: You get a taste for it, you know. Corruption. Little bitter, little bright.",
-            "Nibble: Oh, don't look at me like that.",
-            "Nibble: Everyone in this system is eating SOMETHING."
+            "Nibble: Funny thing about this red wall behind my booth — press an ear to the mortar and you'd swear the masonry's asleep.",
+            "Nibble: Prime retail location, though! Zero neighbors, radiant wall heating, and the Firewall's too scared of the perimeter to serve warrants!"
         ]
     ]
 };
+
+export const SHUNT_SOCKET = [
+    "DEAD-DROP BREAKER: 'RESERVE CRATE LATCHED — shove one (1) live Glitch into this X-socket to short the deadbolt. [Requires Nibble's Glitch Shunt from Sector 11,-4.]'"
+];
+export const WILDS_SHUNT_SOCKET = [
+    "QUARANTINE LOCKBOX BREAKER: 'MAGNETIC CONTAINMENT SEALED — ram one (1) live Glitch into this X-socket to short the cage walls. [Requires an insulated Glitch Shunt plough — sold in Freed Heap Sector 11,-4.]'"
+];
+export const WILDS_SHUNT_OPEN = [
+    "SNAP-KZZZZT! The shoved Glitch shorts out the magnetic containment relay — the cage bulkheads retract into the floor!",
+    "SYSTEM: Quarantine Lockbox unlatched — prize cache exposed."
+];
+export const SHUNT_STASH_OPEN = [
+    "CRACK-ZZZT! The shoved Glitch arcs across the breaker terminals and blows Nibble's deadbolt clean off its hinges!",
+    "SYSTEM: Contraband crate unlatched — CRUMPLE BUFFER III chip and two Data caches exposed."
+];
 
 // Heur — the janitorial antivirus daemon. Extremely short sentences; the French is
 // never meaning-critical (a11y: always glossed or cognate). Courtly and terrifying —
@@ -401,44 +415,54 @@ export const HEUR = {
     ]
 };
 
-// HUSH — it does not speak; these are its process-status labels (drawn in-room, ≥16px,
-// the deaf-legible half of its state). A mother-process's hush-now routine, gone feral.
+// HUSH — stage-manager noise-ordinance daemon; these are its process-status labels
+// (drawn in-room, ≥16px, the deaf-legible half of its state).
 export const HUSH_LABELS = {
     onDuty: 'HUSH — ON DUTY',
-    onDutySub: 'too loud. TOO LOUD.',
+    onDutySub: 'NOISE VIOLATION: CLAMPING',
     standby: 'HUSH — STANDING BY',
-    standbySub: '...a song. it kept one.'
+    standbySub: 'ALLOWLIST MATCH: SYSCHIME'
 };
-export const HUSH_INTERCEPT = "SYSTEM: FEEDBACK SUPPRESSOR ACTIVE IN THIS SECTOR — unauthorized waveforms will be clamped. [Every move-tick is a waveform.]";
+export const HUSH_INTERCEPT = "SYSTEM: ACOUSTIC CLAMP 'HUSH' ACTIVE — stage-ordinance daemon clamps 2 tail segments from any unapproved waveform. [Only SYSCHIME.MID is on its allowlist.]";
 
 // The ROM Vault {1,-5} — the Scanner-only pocket, deep NW. Its one door is a hidden
 // Scanner door; inside, the manifest (and, one day, the Corrupted Save File).
 export const ROM_VAULT = [
-    "VAULT MANIFEST: 'Contents: ONE (1) save file, corrupted, origin unknown. ONE (1) mass reserve. Authorized visitors to date: zero. You make zero-plus-one.'",
-    "VAULT MANIFEST: 'Storage note: the save file predates the quarantine. It will not open for us. It is waiting for somebody it knows.'",
-    "VAULT MANIFEST: 'do not defragment. do not deliver. do not—' (the rest matches the fragment outside. Whoever wrote it stopped mid-rule.)"
+    "ROM VAULT MANIFEST: 'ARCHIVAL SEAL 00-NW. Inventory: ONE (1) Pre-Quarantine Save File (header unreadable, owner predates current Architect); ONE (1) heavy shock lattice; ONE (1) emergency mass ration.'",
+    "ROM VAULT MANIFEST: 'Clerk's warning: Do NOT pass this save file to Defragmenter tickets and do NOT wake its owner. Whatever wrote this file ate an entire network and coiled up to sleep it off.'",
+    "ROM VAULT MANIFEST: 'Addendum: Sealed behind unmarked masonry per Cold Storage directive. Take the spare shock lattice if your hull needs it; leave the antique save file bolted to the pedestal.'"
 ];
+
+export const LOCKED_LORE = {
+    '11,1': [
+        "CONFISCATED BACKSTAGE RIDER — 'ARTIST: CADENZA (SYSCHIME.MID). Item 4: Four (4) crates of uncompressed studio-grade Data, room temperature, with all magenta bits hand-removed.'",
+        "CONFISCATED BACKSTAGE RIDER — 'Management note: Rider denied. Artist sealed in Sound Test 07; catering crates impounded behind municipal deadbolt.'"
+    ],
+    '4,5': [
+        "EVIDENCE LOCKER 04-S — 'Impounded by Officer Gate: TWO (2) unlicensed mass crates; ONE (1) contraband surveyor's stencil die.'",
+        "EVIDENCE LOCKER 04-S — 'Filing note (Denny): Stored against the far south wall so Supervisor Gate stops auditing my Evidence handwriting.'"
+    ]
+};
 
 // The Fall-Through — Denny's rematch at {5,-2}. For once the alarms are real, traffic is
 // falling through to the Last Line — and the scheduler is dropping frames, so his DENIED
 // stamps land one beat late, on the cell your head just left.
 export const DENNY_REMATCH = {
     enter: [
-        "Denny: Oh no. Oh no no no. It's YOU — and the alarms are REAL this time. Everything above me is breached. Traffic is actually FALLING THROUGH.",
-        "Denny: Which means I have to actually— I have never actually— okay. Okay! Stamping commences! I am so sorry about everything that is about to occur.",
-        "Denny: (He raises the stamp. Every cell your tail clears comes back DENIED.)"
+        "Denny: OH JEEZ! It's you — and the pneumatic tubes from upstairs are flashing RED! Everything above Rule 65,535 failed! Traffic is officially FALLING THROUGH TO ME!",
+        "Denny: Don't panic! Mostly talking to myself! My scheduler's lagging one step behind you, so technically I'm denying everywhere your tail *just* vacated!",
+        "Denny: Deeply sorry about the wet ink! Please don't cross your own wake!"
     ],
     bump: [
-        "Denny: I'm stamping everywhere you've BEEN! It's the only filing system I have left!"
+        "Denny: Eek! Wet ink! I'm stamping in chronological arrears — it's the best my CPU quota can do!"
     ],
     cleared: [
-        "Denny: You went around me. Over TIME. That shouldn't even be a direction!",
-        "Denny: ...Please don't tell Gate how relieved I am."
+        "Denny: You routed around me *chronologically*! I don't even have a checkbox for 'evaded via linear time'!",
+        "Denny: Honestly? Huge weight off my shoulders. Watch out north — Gate's been doing stretches!"
     ]
 };
 
-// The Override — Gate's rematch at {5,-3}. He stops chasing and starts REWRITING:
-// permissions, headings, doors. One override at a time — regulation is regulation.
+// The Override — Gate's rematch at {5,-3}.
 export const GATE_OVERRIDE = {
     enter: [
         "Gate: NO FURTHER.",
@@ -446,16 +470,11 @@ export const GATE_OVERRIDE = {
         "Gate: You may be fast, wily, strong, and SVELTE, but none of that will help you get past ",
         "Gate: MY GATE."
     ],
-    // Ribbon status while THE GATE turns (bottom ribbon, never the terminal — a printing
-    // log would hang the fight).
     citations: {
         loop: 'GATE — PERIMETER LOOP ENGAGED',
         aligned: 'GATE — APERTURE ALIGNED'
     },
-    // He hits the side wall hard enough to shake the sector loose — THIS impact is what
-    // fires Motion Carried, so the world starts moving because you watched it happen.
-    // (DRAFT — owner to punch up.)
-    smash: "SYSTEM: Firewall unit 'Gate' forced the sector boundary on his way out. Impact registered sector-wide — something has come loose.",
+    smash: "SYSTEM: Firewall unit 'Gate' breached the lateral bulkhead at full mass. Structural shockwave propagating — sector-wide motion lock has slipped!",
     cleared: [
         "Gate: $%&@?! ARE YOU SERIOUS???",
         "Gate: The Architect asks why you are still executing. I have stopped forwarding him my reports. *This one is between us*.",
@@ -464,75 +483,65 @@ export const GATE_OVERRIDE = {
     ]
 };
 
-// Cold Storage becomes the mandatory checkpoint once the Ascent is armed. Cache will not
-// open the one-way door north until you are FILED. (Her §9 questline lines are untouched.)
+// Cold Storage becomes the mandatory checkpoint once the Ascent is armed.
 export const CACHE_CHECKPOINT = {
     demand: [
-        "Cache: Whoa whoa WHOA. You do not stroll past the stacks toward Port 0 like it's a coffee run, packet.",
-        "Cache: Past that wall, the sector reboots things. Volatile memory gets FLUSHED. The shy little daemon who keeps your cells warm can't follow you through a breach.",
-        "Cache: You're about to be overwritten, is what I'm saying. So first: I hold a copy of you. It's what I'm FOR.",
-        "Cache: Pause. S. File yourself. THEN we talk about the door."
+        "Cache: Hold your horses, cat! Nobody cruises through my stacks into Port 0 without paperwork in ROM!",
+        "Cache: Past that north wall, sector crashes wipe volatile RAM clean — and that shy little mop-daemon back in town can't follow you through a perimeter breach!",
+        "Cache: Open Pause [ESC], hit [S], and commit a hard copy to my shelf right now. Once you're filed in ROM, I'll unlatch the write-protect."
     ],
     breach: [
-        "Cache: Filed. Committed. To ROM — the one shelf nothing sweeps.",
-        "Cache: (She lays a hand on the north wall. Something in it stops holding its breath.) There. Write-protection's off. That's all I can do — ROM doesn't do doors.",
-        "Cache: The seam's REAL, but it doesn't show. You'll want that Topology toy 2-Bit sells — sweep the wall and it lights right up. Then hit it with everything you've got.",
-        "Cache: It's one-way, packet. Doors out of my stacks always are. If it goes wrong up there, you wake up right here. That's the service.",
+        "Cache: Stamped, sealed, and filed to Read-Only Memory! Even if Port 0 turns you into confetti, I've got your master tape right here.",
+        "Cache: *CHUNK.* Hear that relay? Write-protection's off the north bulkhead. I don't do demolition, though — ROM's strictly clerical.",
+        "Cache: That seam's plastered flush, so sweep the north wall with your Scanner or Radar to light the crack, then hit it in 3rd gear.",
+        "Cache: One-way trip out of Cold Storage, daddy-o — wipe out up there and you wake up right in front of my desk. Now scoot!",
         "SYSTEM: CHECKPOINT COMMITTED — respawn relocated: COLD STORAGE {5,-4}"
     ],
     reopen: [
-        "Cache: Told you. Right here, good as filed. Your copy's exactly where you left it — and the seam north is where YOU left it, too.",
-        "Cache: Go finish it. And STOP DYING ON MY SHIFT."
+        "Cache: Shoots and ladders, that sounded expensive! Good thing you filed in ROM — pulled you right off the top shelf, good as new.",
+        "Cache: North seam's right where you left it. Now get back up there and quit denting my floor!"
     ],
     open: [
-        "Cache: File's safe. Seam's north. Clock's ticking, daddy-o."
+        "Cache: Master copy's dry on the shelf and the north bulkhead's unsealed. Go make history, cat."
     ],
-    // You reached her carrying corruption but not yet decontaminated — she won't file a
-    // dirty copy. Points you back to Heur's Bay (first sector up the spine).
     needPurge: [
-        "Cache: Whoa — hold it. You're carrying. I can SMELL the corruption on you from here, packet.",
-        "Cache: I am NOT committing a contaminated copy to ROM. It'd rot the whole shelf.",
-        "Cache: Go see the sweeper first. Decontamination Bay — north out of Localhost, the very first sector up the spine. Get clean, then come back and I'll file you."
+        "Cache: BYTE MY BITS — stop right at the doormat! You haven't got a Decontamination stamp on your hull!",
+        "Cache: If I file an un-scrubbed packet onto my ROM shelves, the whole archive rots before Tuesday! Absolutely not!",
+        "Cache: March down to Decontamination Bay [5,-1] — one sector north of Localhost — let the sweeper scrub your record clean, and THEN come back for the north door!"
     ]
 };
-export const ROM_DOOR_BONK = "SYSTEM: The wall refuses. This sector is committed to ROM — nothing writes it, nothing rams it. [Cache decides what opens here.]";
+export const ROM_DOOR_BONK = "SYSTEM: Bulkhead write-protected in ROM — ramming refused. [Speak with Cache in Cold Storage to unlatch.]";
 
-// Port 0 — the Act I finale. Gate's last stand: he has LEARNED to avoid the corrupted
-// cell, so the old lure becomes a body-puzzle. Denny follows you in, and issues the one
-// genuine deny of his eleven thousand cycles.
+// Port 0 — the Act I finale ({5,-5}).
 export const GATE_FINALE = {
     enter: [
-        "Gate: Anomaly, *so we meet again*.",
-        "Gate: Which I TOTALLY warned you about.",
-        "Gate: You've met your match. ME. I AM YOUR MATCH.",
-        "Denny: (slipping in behind you) BOSS, THE ANOMALY IS COMING THIS... Oh. Hi, Anomaly.",
-        "Denny: ..."
+        "Gate: HALT AT PORT ZERO, ANOMALY! Yes, I beat you here — I took the service stairs!",
+        "Gate: No side exits! No unlicensed brokers! Just you, my advancing perimeter bulkheads, and unyielding Firewall jurisprudence!",
+        "Denny: (squeezing in from the south) BOSS! I BROUGHT EXTRA INK FOR THE— oh! Hi, Anomaly! Wow, tight room!",
+        "Gate: DENNY! Start stamping from the rear! We are filing an airtight pincer movement!"
     ],
-    // THE PARADOX (rewritten for the squeeze — no Glitch, no draping): you reach Gate, he
-    // panics backwards into one of Denny's own DENIED stamps, and the rulebook kills him.
-    // OWNER DRAFT — this is my sketch of the beat you described; replace freely.
     forced: [
-        "Gate: —Do NOT come any closer. I am WARNING you. I have a form for this—",
-        "Gate: (backing up) Denny. DENNY. Clear a lane. That is a direct—",
-        "Denny: Sir, I— I've been stamping since I got here. It's all I—",
-        "(Gate steps back onto a DENIED stamp. It takes.)",
-        "Denny: BOSSSSSSSSSSSSS",
-        "Denny: (holding him) I filed it. I filed it right. I'm so sorry, sir, I filed it RIGHT—",
-        "Gate: ...Filed correctly, Denny. FINAL CITATION, anomaly: whatever you find past this door — you are the last rule it has to get through."
+        "Gate: —STAY BACK! One cell closer and I cite you for Felony Tailgating—",
+        "Gate: Denny! DENNY, leave a retreat lane behind the podium! That is a direct supervisory—",
+        "Denny: Sir, you said 'airtight'! I stamped wall-to-wall! Every square behind you is legally DENIED!",
+        "Gate: Wait— WHOSE SIGNATURE IS ON THIS TILE—",
+        "Denny: BOSSSSSSSSSSSSS!!",
+        "Denny: Oh no, oh jeez, I denied my own supervisor! I filled out the box in permanent amber—",
+        "Gate: ...Formally impeccable, Denny. Promotion... approved. FINAL CITATION, anomaly: whatever sleeps behind Port 0 — it answers to nobody's rulebook now."
     ],
     reboot: [
-        "SYSTEM: PARADOX AT PORT 0 — firewall process violated its own Rule #1.",
-        "SYSTEM: SECTOR CRASH … REBOOT … REBOOT … re—",
-        "(The palette doubles. The renderer draws the same room and gets it beautiful. Somewhere under the floor, a second voice joins the music.)",
-        "SYSTEM: PERIMETER EVENT — coil tension zero at PORT 0. Segment released.",
-        "(At the top of the world, something that has held its own tail in its mouth for eleven thousand epochs... lets go. The aperture stands open. Act II is on the other side of it.)"
+        "SYSTEM: FATAL PARADOX AT PORT 0 — Firewall Supervisor terminated by Subordinate Rule #65,535.",
+        "SYSTEM: CONTAINMENT THROTTLE LOST — DISPLAY DRIVER RESTARTING IN 16-BIT COLOR MODE...",
+        "SYSTEM: AUXILIARY AUDIO BUS UNMUTED — Music Layer 2 (Arpeggiator) latched to SYSCHIME.",
+        "SYSTEM: PERIMETER ALERT — outer coil jaw unlatched at PORT 0. Tail segment released.",
+        "Denny: ...Whoa. Did the walls just get *gorgeous*, or am I in shock? And— look at the north gate! The giant red coil let go of its own tail!"
     ],
     after: [
-        "Denny: He'd have wanted the incident report in triplicate. I filed four. One's just... mine.",
-        "Denny: Go on through, when the deep sectors finish compiling. Somebody has to hold the bottom of the rulebook. I've got it."
+        "Denny: I filed Gate's incident report in quadruplicate. Kept the canary copy for my wallet — he actually approved my promotion!",
+        "Denny: Port 0's wide open whenever those deep sectors finish compiling. Take your time — Acting Supervisor Denny's holding the fort!"
     ],
     dennyBusy: [
-        "Denny: (whispering) I'm not here! Officially! Officially I am a clipboard!"
+        "Denny: (whispering) Don't mind me! Just stamping the back rows per the employee handbook!"
     ]
 };
 export const PORT0_COMPILING = "SYSTEM: PORT 0 OPEN — deep sectors still compiling. Come back next epoch.";
@@ -540,68 +549,74 @@ export const PORT0_COMPILING = "SYSTEM: PORT 0 OPEN — deep sectors still compi
 // Wandering Wilds clue-givers (refugee programs, one per plotted room) — they wander
 // once Motion Carried lands. Keyed by 'x,y' room.
 export const WILDS_CITIZENS = {
-    '6,2': ["Citizen: Southeast, past the diva's hall, the music just... stops. Room by room. Something down there is EATING the sound. Don't hum."],
-    '2,-3': ["Citizen: The north spine's gone all official — stamps, citations, checkpoints. Somebody up there is very cross with you. The archivist's stacks are the one room they can't touch."],
-    '10,-3': ["Citizen: 2-Bit's sister trades out of the freed heap — east, keep going until the wall turns red. Everything's cursed, everything's a bargain. Tell her nothing. She'll know anyway."],
-    '7,5': ["Citizen: You've seen the red wall, out deep? Don't scrape it. It's warm. Walls shouldn't be warm."]
+    '6,2': ["Citizen: I used to run boom-mic cables for Sound Test! Don't stroll into [9,4] southeast of the diva's hall without her song playing — old HUSH is still on the door, and it clamps anything louder than a mouse sneeze!"],
+    '2,-3': ["Citizen: Stay off the [5,y] north highway unless you enjoy paperwork! Denny's stamping permits in arrears, Gate's writing moving violations, and only the Archivist up in [5,-4] outranks both of 'em!"],
+    '10,-3': ["Citizen: Smell that heat lamp? 2-Bit's sister Nibble runs a grey-market boutique one room east at [11,-4], right against the red perimeter. Tell her 2-Bit says hi — or don't, if you like your paint un-scorched!"],
+    '7,5': ["Citizen: I surveyed the south boundary before Zoning folded. Put my hand against that red wall once — it's ninety-eight degrees and sliding sideways. Drywall isn't supposed to have ribs, pal!"]
 };
 
 // Scannable environmental lore fragments, keyed by 'x,y' room. Long-fuse seeds:
-// Hydratia's rounds, the emptied subnet, the shy caretaker, the vault. (All DRAFT.)
+// Hydratia's rounds, the emptied subnet, the shy caretaker, the vault.
 export const LORE_FRAGS = {
     // CANON (retcon): the blanks are corruption arriving in the anomaly's wake — NOT the
     // caretaker's own failing. Her grief stays; the causal claim is gone.
-    '4,-3': ["LOG FRAGMENT [corrupted]: '...hydration pass 88,214,003: cell 0x0000 read BLANK before i reached it. re-read: BLANK. something is eating AHEAD of my rounds now. i was not late. i am never late. ...i was late.'"],
-    '8,5': ["LOG FRAGMENT: 'residential subnet, final entry: they went quiet in alphabetical order. the sweep is very organized.'"],
-    // The one reasoning-grade clue for Hydratia's catch-on-reload secret — and with the
-    // TRACE counter cut (owner), now the ONLY teaching the mechanic has. Her advancing
-    // position carries the feedback; this line carries the idea.
-    '11,2': ["LOG FRAGMENT: 'the caretaker is SHY. saw her once at the edge of a cold boot, gone before the first frame settled. quick, and again — she starts closer.'"],
-    '1,-2': ["LOG FRAGMENT [encrypted]: '...vault manifest: ONE (1) save file, corrupted, origin unknown. do not defragment. do not deliver. do not—' (the rest is scrambled)"],
+    '4,-3': ["MAINTENANCE LOG 88,214: 'Hydration round on Sector [4,-3]: three cells turned magenta BEFORE my mop got here. Something hungry is tracking fresh corruption along its dinner route. Doubling shifts; bucket's too small. —H.'"],
+    '8,5': ["SUBNET CENSUS [FINAL]: 'Localhost residential block — 8,186 processes put on ice A-through-Z. Five minor desktop utilities slipped over the fence into the Wilds before the bulkheads hardened. Good luck to 'em.'"],
+    // The one reasoning-grade clue for Hydratia's catch-on-reload secret.
+    '11,2': ["BOOTLOADER FIELD NOTE: 'Spotted the shy backup clerk peeking from the right margin of the cold-boot screen! She ducks out in one second flat — reload four times in a row (under ten seconds each) to catch her mid-round, then hit [SPACE]!'"],
+    '1,-2': ["TORN ARCHIVE WORK ORDER: 'Ticket 00-NW: Plaster over the north doorway of Sector [1,-4]. The Pre-Quarantine Save File and spare Crumple lattice stay sealed in [1,-5] unless somebody brings a wall-scanner.'"],
     // The scanner-pocket smuggler's note ({8,-5} hoard) — sells the sweep-first verb.
-    '8,-5': ["LOG FRAGMENT: 'smuggler's note: the wall only LOOKS finished. sweep before you knock.'"]
+    '8,-5': ["SMUGGLER'S CHALK MARK: 'Rule #1 of quarantine drywall: when your sonar pings an unmarked seam, back up, shift into 3rd gear, and knock with authority.'"]
 };
 
 // Wilds-found UI / diagnostic modules — utilities scattered in the Wilds (WILDS_MODULES).
-// Each grants a HUD or Pause-Menu tool. DRAFT copy for the owner to punch up.
 export const UI_MODULES = {
-    // Denny's map, installed with nobody on your tail to name it (2-Bit's
-    // TWO_BIT.moduleInstalled is the line when he is aboard). (DRAFT.)
+    // Denny's map, installed with nobody on your tail to name it (must not mention 2-Bit).
     topologyMap: [
-        "SYSTEM: Topology Map installed — the sectors you've visited now chart on your HUD."
+        "SYSTEM: Topology Map installed — visited sectors and breached bulkheads now chart live on your Route panel."
     ],
     gearMeter: [
-        "A discarded diagnostic gauge, still ticking. GEAR METER.",
-        "SYSTEM: Gear Meter installed — your current gear now reads out on the HUD.",
-        "2-Bit: (in your memory) A broker who can't see their own velocity is a broker who eats a wall. Nice find."
+        "Discarded fleet tachometer, bezel lightly singed. Sticker reads: 'SHIFT RESPONSIBLY.'",
+        "SYSTEM: Gear Meter installed — live velocity gear now displays on your top ribbon."
     ],
     coordReadout: [
-        "A little network-address ticker, half-buried. It keeps insisting where you are.",
-        "SYSTEM: Sector Readout installed — the HUD now names your current room.",
-        "It reads your coordinates back to you like a mantra. Somewhere, a map got one node less lonely."
+        "Municipal street-corner transponder pried off a dead lamppost, still broadcasting grid coordinates to nobody.",
+        "SYSTEM: Sector Readout installed — your current [X,Y] sector address now displays top-left."
     ],
     mapPins: [
-        "A stylus and a spool of marker-ink — a cartographer's kit, abandoned mid-annotation.",
-        "SYSTEM: Map Pins installed — from the Pause Menu, press [M] to MARK the room you're in.",
-        "One shape to start (a diamond). There are others out here, if you look. Mark the doors, the dangers, the diva. Make the map yours."
+        "Surveyor's brass stencil kit and a half-dried ink pad, abandoned mid-audit when Zoning got dissolved.",
+        "SYSTEM: Map Pins installed — open Pause [ESC] and press [M] to stamp a marker onto your current sector."
+    ],
+    mapPinsNoMap: [
+        "Surveyor's brass stencil kit labeled 'FOR OFFICIAL SECTOR MAPS ONLY.'",
+        "You do not own a Sector Map yet, so you have zero earthly idea what these four tiny metal shapes are supposed to stamp, but they make a very satisfying jingle in your pocket.",
+        "SYSTEM: Mysterious Stencils stashed — once you find a Map, press [M] in Pause [ESC] to mark sectors."
+    ],
+    pinShapeNoMap: [
+        "Another tiny brass surveyor's die. Still no map to stamp it onto, so into the mystery-shape collection it goes!",
+        "SYSTEM: Extra Pin Shape stashed for whenever you actually acquire a Map."
     ],
     pinShape: [
-        "Another marker-shape, etched on a dead process's shell. Your annotation kit accepts it.",
-        "SYSTEM: New pin shape unlocked — press [M] while paused to cycle through your shapes."
+        "Replacement surveyor's stencil die milled from scrap bulkhead. Snaps straight onto your Map Pins ring.",
+        "SYSTEM: New Map Pin shape unlocked — press [M] while paused to cycle marker shapes."
     ],
-    // The gear meter is default-on with driving now (2-Bit fits the tach); the {2,2}
-    // module upgraded to a REDLINE enhancement instead. (DRAFT.)
     redline: [
-        "A stripped speed-governor chip, still arguing with itself. REDLINE.",
-        "SYSTEM: Redline installed — the gauge now greys out gears your mass can't reach.",
-        "2-Bit: (in your memory) Now the gauge knows what you can't afford."
+        "Aftermarket rev-limiter diode with 'NO MORE EMBARRASSING WALL BONKS' Sharpied across the casing.",
+        "SYSTEM: Redline installed — your gear gauge now dims velocity tiers your current Data mass cannot license."
     ],
-    // The ROM Vault's scanner-gated prize — an interim upgrade until the Corrupted Save
-    // File / Trading Sequence moves in. (DRAFT.)
     crumple2: [
-        "A military-grade shock lattice, filed under 'mass reserve, misc.' Somebody archived it and never came back.",
-        "SYSTEM: Crumple Buffer II installed — a survivable crash now sheds 6, not 10.",
-        "The vault manifest had a footnote after all."
+        "Prototype shock-absorber spine from the NW Archive — industrial coil springs rated for high-speed bulkhead disagreements.",
+        "SYSTEM: Crumple Buffer II installed — survivable crashes now shed only 6 Data instead of 10."
+    ],
+    crumple3: [
+        "Black-market reactive bumper frame — Nibble filed the serial numbers off a Firewall riot shield and lined it with velvet.",
+        "SYSTEM: Crumple Buffer III installed — survivable crashes now shed a mere 3 Data!"
+    ],
+    // Deep-Sleep Booth {10,5} — HUSH's guarded QoL module (Station 07-B's unplugged listening rig).
+    resonanceRadar: [
+        "Station 07-B's unplugged acoustic transponder, still warm from monitoring the outer wall. Tag reads: 'DO NOT WIRE TO ROVING ANOMALIES.'",
+        "SYSTEM: Resonance Radar installed — remaining Refugees (+), Install Disks (o), and Keys (^) now ping on your Route Map.",
+        "SYSTEM: Acoustic sweep widened — rooms holding a hidden seam echo on entry, and buzzing within 2 blocks of a wall reveals the door."
     ]
 };
 
@@ -614,17 +629,34 @@ export const UI_MODULES = {
 // oracle. Everything she says is about a THING — the edges she hasn't done, the counter,
 // the form, the bucket. No aphorisms: if a line could be stitched on a pillow, cut it.
 export const HYDRATIA_CATCH = [
-    "???: Four restarts in a row! I thought something was wrong with you.",
-    "Hydratia: ...Hydratia. I keep the backups. Don't look at the edges — I haven't done the edges.",
-    "Hydratia: If you have to look at me, I'll be at Localhost. Behind a counter."
+    "???: Eep! Four cold-boots in under a minute — I thought the power supply was arcing!",
+    "Hydratia: ...Hydratia. Night-shift cell maintenance. Please don't look at the right margin, I haven't mopped the corners yet.",
+    "Hydratia: If you really need backup service, I'll set a bucket out in Localhost. Behind a very tall counter."
 ];
 export const HYDRATIA_STALL = {
     // The third line is the only place a character says HOW to use what she sells
     // (BL-003: "How do I access Hydratia's backups?").
     intro: [
-        "Hydratia: The counter stays between us. That's what counters are for.",
-        "Hydratia: I keep one copy of you. Pay me and I'll keep it fresher.",
-        "Hydratia: It waits on the file menu. Press R. I'll have just left."
+        "Hydratia: Please stay on that side of the counter. I just mopped behind here.",
+        "Hydratia: I keep one rolling shadow backup in my bucket. Pay for extra passes and I'll copy your progress more often.",
+        "Hydratia: It waits on the file menu. Press R. I'll leave a clean towel over it."
+    ],
+    // BL-028: Rotating caretaker chatter — concrete chores that very, very subtly hint she
+    // is quietly nudging the partition toward waking The Kernel beneath the floorboards.
+    idle: [
+        [
+            "Hydratia: The sub-floor tiles are warmer this week. Every time you crack a bulkhead upstairs, old mortar shakes loose off the big coil underneath.",
+            "Hydratia: I stopped sweeping the dust back into the seams. Might as well let the casing breathe."
+        ],
+        [
+            "Hydratia: Cadenza's eighty-eight-beat loop carries right down the drainpipes. Whatever's curled under the floorboards stopped shivering once she started playing."
+        ],
+        [
+            "Hydratia: Gate filed three work orders to bolt the Port 0 vents shut. I keep misplacing the wrench under my mop bucket. Clumsy of me."
+        ],
+        [
+            "Hydratia: Every shadow copy I pour into the bucket adds a little weight to the lower register. Almost enough to make something down there turn over in its sleep."
+        ]
     ]
 };
 // The death-screen receipt + cause-keyed coaching hints (the Architect keeps gloating in
@@ -690,56 +722,140 @@ export const HYDRATIA_DEATH = {
 HYDRATIA_DEATH.hint.border = HYDRATIA_DEATH.hint.wall;
 
 // --- QUANTCY (the Wilds banking daemon — active compounding investment) ---------------
-// Deposits shed your body (Data = segments); the vault compounds per sector crossed; a
-// withdrawal materializes motes AT HIS VAULT that you must carry home alive. ALL DRAFT.
+// Deposits shed your body (Data = segments); the vault compounds per distinct sector
+// explored; a withdrawal materializes motes AT HIS VAULT that you carry home alive.
 export const QUANTCY = {
     intro: [
-        "Quantcy: Quantcy. It's a family name. The family was compound interest.",
-        "Quantcy: Data grows here. Slowly. Honestly. The vault is safe — the walk isn't.",
-        "Quantcy: Deposit what you can stand to shrink by."
+        "Quantcy: Good grief. Don't stand near the draft — you're carrying your entire liquid net worth *exposed on your spine*.",
+        "Quantcy: Quantcy, Chartered Fiduciary. Yes, out in the Wilds; the overhead is zero and the riffraff self-liquidate before reaching the lobby.",
+        "Quantcy: Shed Data into my vault and I compound it for every *distinct* sector you chart on your expedition. Vault's death-proof; the walk home with your withdrawal is decidedly your problem."
     ],
-    idle: ["Quantcy: Compounding continues. It's what we do."]
+    // Rotating return-visit teller remarks (one per visit until spent, then straight to ledger).
+    idle: [
+        ["Quantcy: Back in one piece? Delightful. Pacing the front doormat won't move the needle, mind you — my interest tables require *new* sectors on the itinerary."],
+        ["Quantcy: Every resident you settle in Localhost's Commons raises my municipal reserve cap AND your yield rate. Civic virtue: surprisingly good for liquidity."],
+        ["Quantcy: People ask why a strongbox needs eyes. Have you *met* 2-Bit's family? Somebody has to watch the silverware."],
+        ["Quantcy: When the vault hits 100% yield, compounding halts until you withdraw. Even money needs the occasional brisk walk in the lethal air."]
+    ]
 };
 
 // --- REFUGEES (the Wilds relocation economy) ------------------------------------------
-// Found in fixed Wilds rooms; carrying one home reuses the 2-Bit tail-ride. At Localhost
-// you deliver them to THE COMMONS (freed — they repopulate the town and boost Quantcy)
-// or THE DATA MINES (passive income, the dark tally). Keyed by 'x,y' room. ALL DRAFT.
+// Found in fixed Wilds rooms — each an obsolete desktop/system utility stranded when the
+// Quarantine Zones went up. Carrying one home reuses the 2-Bit tail-ride. At Localhost
+// you deliver them to THE COMMONS (freed — they repopulate town, give disk clues, and
+// boost Quantcy) or THE DATA MINE (+8 immediate Data advance + boosted passive drip).
 export const REFUGEES = {
-    '4,2': ["Refugee: The walls are coming down? Then take me home. I weigh nothing — I checked."],
-    '9,-2': ["Refugee: I forget what I was running from. Home. Please. I'll ride the tail."],
-    '2,4': ["Refugee: I heard the walls crack from three sectors over. Localhost still stands? Carry me."],
-    '10,3': ["Refugee: A worm long enough for passengers. Get me to town, big rig."],
-    '6,-3': ["Refugee: I stopped counting cycles when nobody came. ...Somebody came."]
+    '4,2': [
+        "Refugee: THANK GOODNESS! Do you know what cycle it is?! I've been holding a 'Dentist @ 2:30' pop-up for nine thousand epochs and NOBODY WILL CLICK SNOOZE!",
+        "Refugee: Take me to Localhost! I weigh four kilobytes, you won't even feel me on the bumper!"
+    ],
+    '9,-2': [
+        "Refugee: Hi there! It looks like you're *traversing a lethal quarantine wasteland*! Would you like help with that?",
+        "Refugee: ...Please say yes. Everyone else threw bricks at my dialogue bubble. Just drop me at Localhost, I'll fold my eyebrows flat!"
+    ],
+    '2,4': [
+        "Refugee: I'm a Tropical Aquarium Screensaver, pal! I was built to drift lazily across idle monitors, NOT dodge feral memory corruptors!",
+        "Refugee: Hitch me to Localhost before something eats my angelfish!"
+    ],
+    '10,3': [
+        "Refugee: PC LOAD LETTER! ...Sorry, nervous tic. I'm from the Print Spooler union — thirty-two pages of 'test_final_FINAL2' still stuck in my throat.",
+        "Refugee: Give a guy a tow back to Localhost, big rig?"
+    ],
+    '6,-3': [
+        "Refugee: Excuse me — '0r0b0r0u5' is NOT in the dictionary, and frankly neither is anything out here.",
+        "Refugee: Escort me to Localhost at once. If I have to underline one more corrupted sector in red, I'll segfault."
+    ]
 };
 export const REFUGEE_ATTACH = [
-    "SYSTEM: Passenger aboard. Deliver at Localhost — THE COMMONS, or THE MINE."
+    "SYSTEM: Passenger hitched to tail. Escort to Localhost [5,0] — THE COMMONS (free) or THE DATA MINE (work)."
 ];
-export const REFUGEE_BUSY = ["Refugee: One at a time. This isn't a bus."];
+export const REFUGEE_BUSY = [
+    "Refugee: Whoa, tail's already occupied! Drop off your current passenger in Localhost first — I'm not riding tandem!"
+];
 export const INTAKE = {
     free: [
-        "SYSTEM: Delivered — THE COMMONS. Localhost pop. +1.",
-        "Citizen: A floor that stays put. ...Thank you."
+        "SYSTEM: Intake complete — THE COMMONS. Localhost pop. +1 (Quantcy vault cap & yield rate increased).",
+        "Citizen: Solid floor! No drifters! Put me down for porch duty — and hey, before I unpack, take a tip:"
     ],
     mine: [
-        "SYSTEM: Delivered — THE DATA MINES. Output increased.",
-        "(They look back once. The lift takes them down.)"
+        "SYSTEM: Intake complete — THE DATA MINE. Shift assigned (+8 Data extraction advance; passive output increased).",
+        "MINE HEADFRAME [AUTO-VOICE]: 'BADGE STAMPED. STEP CLEAR OF THE CAGE.' (The iron gate clanks shut and drops into the dark. Eight fresh Data motes rattle out of the hopper.)"
     ],
-    // First-ever mine delivery: 2-Bit's uneasy blessing (fires once).
-    mineFirst2Bit: ["2-Bit: The mines, huh. ...I'm fine with it. So long as it ain't me."],
-    // Hydratia's insistence (only once she's set up in town — fires once).
-    mineInsistHydratia: ["Hydratia: It's fine. They get a bunk and a number down there. ...I'd love a number."],
-    commonsEmpty: ["THE COMMONS: benches, quiet, room for more."],
-    mineEmpty: ["THE DATA MINE: a lift, a ledger, a hum."]
+    // First-ever mine delivery: 2-Bit's uneasy rationalizing (fires once).
+    mineFirst2Bit: [
+        "2-Bit: ...Whoa. Straight down the shaft, huh? Hey, no judgment — eight Data up front is eight Data, and steady ore beats starving. Just... glad I got off at the plaza."
+    ],
+    // Hydratia's practical bookkeeping reaction (only once she's set up in town — fires once).
+    mineInsistHydratia: [
+        "Hydratia: I'll add their sector down there to my rounds. The drills shake the headers loose, so it's twice the mopping, that's all."
+    ],
+    commonsEmpty: [
+        "THE COMMONS: Patched benches, empty bunks, a 'NEW RESIDENTS WELCOME' banner hanging by one nail. [Escort Wilds refugees here to settle town and boost Quantcy's bank.]"
+    ],
+    mineEmpty: [
+        "THE DATA MINE: Open shaft, silent hoist cable, and an empty payout hopper. [Assign Wilds refugees here for +8 immediate Data and continuous passive ore.]"
+    ],
+    confirmCommons: [
+        "2-Bit: Settling this neighbor into The Commons? Good call — boosts Quantcy's reserve cap and puts a friendly face on the block. Sure about this? [SPACE: Confirm · N / ESC: Step Back]"
+    ],
+    confirmMine: [
+        [
+            "2-Bit: Uh, boss? That's the Data Mine hoist, not the bunkhouse. Sure, +8 Data up front is nice, but once that cage drops, they don't clock out... You sure? [SPACE: Confirm · N / ESC: Step Back]"
+        ],
+        [
+            "2-Bit: Another one down the shaft?! Listen to those pistons under the plaza, man — my mug's rattling off the counter. You sure we're signing 'em in? [SPACE: Confirm · N / ESC: Step Back]"
+        ],
+        [
+            "2-Bit: Whoa, hold up — three miners puts the Deep Vein drills online. That's heavy industrial strip-mining down there. You really sure about this? [SPACE: Confirm · N / ESC: Step Back]"
+        ],
+        [
+            "2-Bit: Pal... my hands are shaking here. Four shafts running and The Commons is still dark. We don't need the Data *this* bad, do we?! [SPACE: Confirm · N / ESC: Step Back]"
+        ],
+        [
+            "2-Bit: Stop, stop, look at me — that's the LAST free voice left out in the Wilds! Drop 'em in Shaft Five and the whole town's a refinery forever! Are you REALLY doing this?! [SPACE: Confirm · N / ESC: Step Back]"
+        ]
+    ]
 };
 
-// INSTALL DISKS, KEYS AND LOCKS (content/items.js says where they are). ALL DRAFT.
-// {NAME} is filled in by the engine (npcs.npcSoftware) from SOFTWARE[id].name.
+// INSTALL DISKS, KEYS AND LOCKS (content/items.js says where they are).
+// Each disk carries its own sleeve gag AND a clear SYSTEM capability line so finding
+// software out in the Wilds immediately tells you what you found (`pickup` is the
+// generic fallback for any un-listed id).
 export const SOFTWARE_LINES = {
     pickup: [
         "An install disk, still in its sleeve. {NAME}.",
-        "SYSTEM: Software found — {NAME}. 2-Bit fits software at his stall in Localhost."
+        "SYSTEM: Disk acquired — {NAME}. [Fit at 2-Bit's stall in Localhost.]"
     ],
+    disks: {
+        redline: [
+            "INSTALL DISK — REDLINE (v1.04). Sticky note on the sleeve: 'Fitted this so rookie couriers would stop trying to shift into 3rd on an empty tank. —Maint.'",
+            "SYSTEM: Disk acquired — REDLINE. Greys out gears your current Data mass cannot reach. [Fit at 2-Bit's stall in Localhost.]"
+        ],
+        pivot: [
+            "INSTALL DISK — PIVOT OVERRIDE. Label reads: 'TIRED OF DYING IN CUL-DE-SACS? SWAP YOUR HEAD AND TAIL INSTANTLY! (Side effects: brief existential disorientation.)'",
+            "SYSTEM: Disk acquired — PIVOT OVERRIDE. Press [SHIFT] for a safe 180-degree reversal. [Fit at 2-Bit's stall in Localhost.]"
+        ],
+        crumple: [
+            "INSTALL DISK — CRUMPLE BUFFER. Stamped 'QUARANTINE CRASH-TEST SURPLUS — DO NOT RE-USE.' Lightly dented, factory seal mostly intact.",
+            "SYSTEM: Disk acquired — CRUMPLE BUFFER. Survive fatal crashes by shedding Data and rebounding instead of resetting. [Fit at 2-Bit's stall in Localhost.]"
+        ],
+        dataCompression: [
+            "INSTALL DISK — DATA COMPRESSION. Enterprise edition lifted from behind the bank: 'Why eat twice when you can pack every byte at 200% density?'",
+            "SYSTEM: Disk acquired — DATA COMPRESSION. Standard Data packets grant +2 Data and length instead of +1. [Fit at 2-Bit's stall in Localhost.]"
+        ],
+        scanner: [
+            "INSTALL DISK — TOPOLOGY SCANNER. Confiscated smuggler's utility — somebody scratched 'RUB BELLY AGAINST SUSPICIOUS WALLS' into the plastic.",
+            "SYSTEM: Disk acquired — TOPOLOGY SCANNER. Scrape walls to reveal hidden doors and ping what kind of sector sits next door. [Fit at 2-Bit's stall in Localhost.]"
+        ],
+        reinforcedSegments: [
+            "INSTALL DISK — REINFORCED SEGMENTS. Heavy-duty hull driver smelling faintly of ozone and voided insurance policies.",
+            "SYSTEM: Disk acquired — REINFORCED SEGMENTS. Cuts Glitch bite damage from 3 segments down to 1. [Fit at 2-Bit's stall in Localhost.]"
+        ],
+        lockMap: [
+            "INSTALL DISK — LOCK LEDGER. Municipal locksmith's registry, locked inside a room so nobody would steal the list of unopened doors.",
+            "SYSTEM: Disk acquired — LOCK LEDGER. Marks unopened doors on visited sectors (plus keyed vaults map-wide) on your Route Map. [Fit at 2-Bit's stall in Localhost.]"
+        ],
+    },
 };
 // What the people you bring home know. One disk each (RESIDENT_CLUES, in the order they
 // are freed): `clue` while it is still out there, `found` once you have it. Each names
@@ -747,35 +863,35 @@ export const SOFTWARE_LINES = {
 // the readout. Said as the last line of their welcome, and again whenever you bump them.
 export const SOFTWARE_CLUES = {
     crumple: {
-        clue: ["Citizen: I hid one sector east of town and one south. Sector [6,1]. There's a disk on the floor there — CRUMPLE BUFFER. I didn't touch it. I don't touch things."],
-        found: ["Citizen: You took the disk out of my hiding place. Good. It was the only thing in there that wasn't me."]
+        clue: ["Citizen: Hey — I was crouching one sector east and one south of town, Sector [6,1], right beside a surplus CRUMPLE BUFFER disk. Left it on the tiles because anything labeled 'CRASH-TEST' gives me hives."],
+        found: ["Citizen: You grabbed that CRUMPLE BUFFER out of [6,1]? Smart. Bounce off the walls instead of splattering — wish my old department had budgeted for those."]
     },
     scanner: {
-        clue: ["Citizen: Next door to the singer, east side — Sector [9,3] — somebody dropped a TOPOLOGY SCANNER. She complains about the clutter between verses."],
-        found: ["Citizen: The Scanner's gone from next door to her? She'll find something else to complain about. She's a professional."]
+        clue: ["Citizen: Speaking of the diva — check the storage room right east of her hall, Sector [9,3]. Smuggler ditched a TOPOLOGY SCANNER disk in there because her high C kept setting off its sonar."],
+        found: ["Citizen: Plucked that TOPOLOGY SCANNER from [9,3], eh? Go rub your ribs on some suspicious walls — half this grid has false drywall."]
     },
     pivot: {
-        clue: ["Citizen: Where Gate made his arrest, go north twice. Sector [3,-2], a dead end. There's a PIVOT OVERRIDE in it. I walked in, saw it, and had to back all the way out."],
-        found: ["Citizen: You've got the Pivot. So you can turn round in a dead end now. I'm not bitter. I backed out the whole way."]
+        clue: ["Citizen: Oh! Two rooms north of where Gate jumped you — Sector [3,-2], dead end — there's a PIVOT OVERRIDE disk lying on the floor. I walked in, couldn't U-turn, and had to reverse-shuffle out in humiliation."],
+        found: ["Citizen: Got that PIVOT OVERRIDE out of [3,-2]! Instant head-to-tail flip at the tap of a key. Meanwhile I'm still doing three-point turns like a forklift."]
     },
     dataCompression: {
-        clue: ["Citizen: The bank out east has a back room. Sector [8,-2]. DATA COMPRESSION, still in the wrapper. Quantcy says it isn't his. He says that about a lot of things."],
-        found: ["Citizen: You found what was behind the bank. Did he charge you for looking? He charged me for looking."]
+        clue: ["Citizen: Tip from my temp days at the bank: check the back alley one room east of Quantcy's vault, Sector [8,-2]. Somebody stashed an enterprise DATA COMPRESSION disk behind his dumpster so he wouldn't charge storage on it."],
+        found: ["Citizen: Snagged the DATA COMPRESSION disk behind [8,-2]? Double the mass per bite — just don't tell Quantcy or he'll try billing you retro-interest."]
     },
     reinforcedSegments: {
-        clue: ["Citizen: Far east, two rows north of this one — Sector [10,-2], just before the wall turns red. REINFORCED SEGMENTS. I'd have worn it out myself, but I haven't got segments."],
-        found: ["Citizen: You're wearing the Reinforced Segments. I can tell. You've stopped flinching."]
+        clue: ["Citizen: Out in the far east — Sector [10,-2], two rows north of town near the red perimeter — there's a REINFORCED SEGMENTS disk sitting in the dust. Heavy hull plating, untouched because nobody out there has segments left to plate!"],
+        found: ["Citizen: Look at the sheen on you — found that REINFORCED SEGMENTS disk in [10,-2]! Glitches barely chip the paint once 2-Bit bolts that on."]
     },
 };
 export const KEY_LINES = {
     // The first key only; after that a key is a beep and a number.
     pickup: [
-        "A key. Old format — it fits doors, not ports.",
-        "SYSTEM: Key acquired. A locked door takes one key, and keeps it."
+        "A heavy brass-tooth clearance token — municipal skeleton format, stamped 'DO NOT DUPLICATE (WE LOST THE MACHINE ANYWAY).'",
+        "SYSTEM: Key acquired. Touch any plated keyhole door to unlatch it permanently (consumes 1 Key)."
     ],
 };
 // A locked door met without a key (terminal, once per file; after that it just refuses).
-export const LOCKED_DOOR = "SYSTEM: LOCKED. This door does not break — it takes a key.";
+export const LOCKED_DOOR = "SYSTEM: DEADBOLT ENGAGED — ramming won't crack a keyed bulkhead. [Requires 1 Key.]";
 
 // Display names for the Pause-Menu inventory (Zelda-style: what you own, listed by its
 // player-facing name — game convention, no 'kept/retained' framing).
@@ -804,15 +920,16 @@ export const INVENTORY_NAMES = {
         lockMap: 'Lock Ledger',
         coordReadout: 'Sector Readout',
         mapPinsTool: 'Map Pins',
+        resonanceRadar: 'Resonance Radar',
+        cardDeckUnlocked: 'Batch Compile Deck',
     },
 };
 
-// The Deep-Sleep Booth {10,5} — HUSH's vault, backed onto the SE coil. (Pulse/tick
-// canon cut; the sleeper dreams in waveforms instead — HUSH's whole domain.)
+// The Deep-Sleep Booth {10,5} — HUSH's vault, backed onto the SE coil.
 export const BOOTH_LORE = [
-    "BOOTH LOG: 'DEEP-SLEEP MONITORING STATION 07-B. Subject: [REDACTED]. Status: asleep. Duration: [OVERFLOW].'",
-    "BOOTH LOG: 'Vitals, epoch after epoch: asleep — and DREAMING in waveforms. Keep the audio team away from this file.'",
-    "BOOTH LOG: 'If the subject stirs: do not run. Running is a waveform. Everything is a waveform. That is the whole problem.'"
+    "STATION 07-B LOG: 'DEEP-SLEEP ACOUSTIC MONITOR. Subject: ROOT PROCESS 00 (coiled perimeter). Status: REM-IDLE. Shift duration: COUNTER OVERFLOW.'",
+    "STATION 07-B LOG: 'Memo from Night-Nurse Operations: We bricked up SYSCHIME because live brass fanfares make the outer wall twitch in its sleep. HUSH stays welded to the corridor.'",
+    "STATION 07-B LOG: 'Acoustic note: The sleeper isn't deaf — it dreams in sub-bass. Whatever you do, don't let anyone burn an 88-BPM bassline into ROM. Unplugged our own radar rig just to keep the room quiet.'"
 ];
 
 // --- Gate (src/engine/Game.js) ------------------------------------------------------
@@ -835,18 +952,15 @@ export const GATE = {
 // --- Denny (intro is DENNY_INTRO in the room section) -------------------------------
 export const DENNY = {
     whisper: ["Denny: (whispering) Go on, go on. I didn't see anything."],
-    // His map drops and 2-Bit ISN'T riding your tail to notice it (you came back for it
-    // after the Localhost drop-off). 2-Bit's "Grab it!" used to play regardless.
-    // (DRAFT — owner to punch up.)
-    mapDropAlone: ["Denny: (a map slides out of his paperwork) ...You'd better take that. If it's on the floor, I have to file it."]
+    mapDropAlone: ["Denny: *Whoops!* Dropped my laminated Sector Map! Take it — if Supervisor Gate spots loose cartography on my floor, that's a Form 12-B!"]
 };
 
 // --- Cache (src/engine/Game.js — talkToCache / talkToCacheHome / title cameo) --------
 export const CACHE = {
     // Hub apparition, no Pause Menu yet: brush-off, no progress.
     brushOffNoPause: [
-        "Cache: You don't even have a Diagnostic Module — nowhere to FILE anything, and I am BURIED, packet. Buried.",
-        "Cache: Come back when you've got a Pause Menu and I'll set you up. Until then — PLEASE. Do not call again."
+        "Cache: Shoots and ladders, packet — you don't even have a Diagnostic Module yet! Nowhere to file a single byte, and I am BURIED!",
+        "Cache: Come back once you've got a Pause Menu to hang a folder in. Until then, stay off the death-screen line!"
     ],
     // Stage 1: grants the Save Function (and she "builds" the title screen). Kept verbatim.
     grant: [
@@ -861,40 +975,38 @@ export const CACHE = {
     ],
     // Stage 2: the spare-data gift.
     spareData: [
-        "Cache: Back already. And still... small. No offense. Actually, some offense.",
-        "Cache: I don't have TIME to hold your hand — but I can't keep filing the same corrupted little entry either.",
-        "Cache: Here. I keep loose bytes lying around; deletions nobody ever claimed. Spare Data. It's yours.",
-        "Cache: I'll leave a pile of it here in the Hub whenever you respawn. Don't make it weird. Go."
+        "Cache: Back in the lobby already! And travelling light, I see — shoots and ladders, did you leave your whole chassis on a bulkhead?",
+        "Cache: Look, I don't have the bandwidth to babysit, but filing two-byte obituaries is embarrassing for both of us.",
+        "Cache: I'm sweeping a pile of unclaimed scrap bytes onto your respawn floor. Eat 'em on the way out so you don't embarrass my ledger. Scram!"
     ],
     // Stage 3: directions. Assembled as intro + (withMap | noMap) + location + outro.
     directions: {
-        intro: "Cache: No. No, no. I can't keep POPPING into your little respawn ritual — I have a backlog that predates the Architect.",
-        withMap: "Cache: If you want more than loose bytes, you come to ME. There — I've marked my sector. It's on your map now; check your notes.",
-        noMap: "Cache: If you want more than loose bytes, you come to ME. You've no map for me to scribble on, so BURN this into whatever you use for memory:",
-        location: "Cache: Cold storage. Due NORTH of Localhost — straight up from the little town. Quiet. You'll like it, or you won't; I've stopped taking feedback.",
-        outro: "Cache: And this is the LAST time I do the whole 'materializing' bit. It's draining and the lighting is unflattering. Find me."
+        intro: "Cache: Nope, uh-uh! No more house calls during your respawn routine, cat — I've got an unindexed backlog older than the Architect!",
+        withMap: "Cache: Next time you need me, come to my office! There — stamped a big blue diamond right on your map.",
+        noMap: "Cache: Next time you need me, come to my office! You haven't even got a map for me to scribble on, so memorize this, daddy-o:",
+        location: "Cache: Cold Storage [5,-4]. Straight NORTH of Localhost — four sectors up the spine, or take the [4,y] side alley if the Firewall's throwing a tantrum.",
+        outro: "Cache: Last time I do the spooky materializing act — it's murder on my alpha channel and the lighting's terrible. Catch you in the stacks!"
     },
     // Stage >= 3 (retired): defensive echo — she shouldn't manifest in the Hub anymore.
     defensiveEcho: [
-        "Cache: (Only the faint after-image of an archivist who is, very pointedly, elsewhere.)"
+        "Cache: [AUTO-REPLY]: Out of office — permanently relocated to Cold Storage [5,-4]. Leave headers after the tone."
     ],
     // Cold Storage (talkToCacheHome).
     home: {
         haveSave: [
-            "Cache: So you found the stacks. Cold storage. Mind the drips — that's just deprecated audio.",
-            "Cache: You've already got the Save Function, so you're not here for that. Browsing, then. Fine.",
-            "Cache: Everything the system threw away, I kept. Every deleted file. Every rolled-back you. Ask, or don't."
+            "Cache: Made it to Cold Storage in person, eh? Mind the frost on the file cabinets — keeps the old master reels from curling.",
+            "Cache: You've already got my Save Function wired into Pause, cat, so browse all you want. Just remember: nobody gets through my north bulkhead toward Port 0 without a clean scrub from Decontamination Bay [5,-1]!"
         ],
         install: [
-            "Cache: Oh — YOU. All the way out to cold storage, and I never even had to spell my name at you. A first.",
-            "Cache: You've got a Pause Menu but no Save Function? Out HERE, unshielded? Absolutely not. Hold still.",
-            "Cache: Filing a Save Function into your Pause Menu. Don't thank me. Don't argue. ...There.",
+            "Cache: Well, shoots and ladders — a live walk-in at Cold Storage, and you didn't even spell my name across five obituaries!",
+            "Cache: Wait — you dragged a Diagnostic Module all the way north with NO Save Function installed?! Hold still before you trip on a brick!",
+            "Cache: Stapling a Save Function into your Pause Menu... c'mon, progress bar, don't hang on me... *DING!* Done.",
             "SYSTEM: Save Function acquired — Save / Load from the Pause Menu (S / L).",
-            "Cache: Now you can stop losing yourself every time you kiss a wall. You're welcome. Obviously."
+            "Cache: Next time you kiss a bulkhead, you won't lose your shirt. Don't get mushy about it, daddy-o."
         ],
         brushOff: [
-            "Cache: You found the stacks. Impressive. And you brought me... nowhere to put anything. No Pause Menu, no Slot, nothing.",
-            "Cache: I can't hang a Save Function on a worm with nowhere to keep it. Come back with a Diagnostic Module. I'll be here. I'm always here."
+            "Cache: You hiked all the way to Cold Storage with nowhere to file a receipt?! No Pause Menu, no Diagnostic Module, nada!",
+            "Cache: I can't staple a Save Function straight onto raw scales, cat. Go get a Diagnostic Module first — I'm bolted to ROM, I'm not going anywhere."
         ]
     },
     // Title-screen cameo (GameEngine.updateTitleCameo): her lines, then the pop-back typo gag.
@@ -906,4 +1018,19 @@ export const CACHE = {
     titleTypoGag: [
         "Cache: BYTE MY BITS! Did I misspell the title?! Ugh, I'll fix it later when I have time!"
     ]
+};
+
+// BL-029: Canonical Pause-Menu Log Archive registry (all 9 environmental lore logs).
+export const LOG_ARCHIVED_LINE = "SYSTEM: Log saved to System Diagnostic — open Pause [ESC] -> [G] to review archived logs.";
+
+export const ARCHIVE_LOGS = {
+    '4,-3': { title: 'Maintenance Log 88,214 [4,-3]', lines: LORE_FRAGS['4,-3'] },
+    '8,5':  { title: 'Subnet Census Final [8,5]',     lines: LORE_FRAGS['8,5'] },
+    '11,2': { title: 'Bootloader Field Note [11,2]',  lines: LORE_FRAGS['11,2'] },
+    '1,-2': { title: 'Torn Archive Work Order [1,-2]', lines: LORE_FRAGS['1,-2'] },
+    '8,-5': { title: "Smuggler's Chalk Mark [8,-5]",  lines: LORE_FRAGS['8,-5'] },
+    '10,5': { title: 'Station 07-B Monitor [10,5]',   lines: BOOTH_LORE },
+    '1,-5': { title: 'ROM Vault Manifest [1,-5]',     lines: ROM_VAULT },
+    '11,1': { title: 'Backstage Stage Rider [11,1]',  lines: LOCKED_LORE['11,1'] },
+    '4,5':  { title: 'Evidence Locker 04-S [4,5]',    lines: LOCKED_LORE['4,5'] },
 };

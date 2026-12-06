@@ -7,7 +7,7 @@
 //   * Heur's Decontamination — in-room Breakout with your real body at {5,-1}
 //   * The Ascent: Denny's Fall-Through {5,-2}, Gate's Override {5,-3}, Port 0 {5,-5}
 
-import { ARCHITECT, CADENZA_ENCORE, HEUR, DENNY_REMATCH, GATE_OVERRIDE, GATE_FINALE } from '../content/dialogue.js';
+import { ARCHITECT, CADENZA_ENCORE, HEUR, DENNY_REMATCH, GATE_OVERRIDE, GATE_FINALE, CARD_WORLD_LINES } from '../content/dialogue.js';
 
 export const EncounterMethods = {
 
@@ -135,7 +135,10 @@ export const EncounterMethods = {
         this._auditionLayer = null; // a real boot ends any dev preview (M) — the true layer plays
         this.audio.setMusicLayer(this.state.unlocked.musicLayer); // Cadenza's Locked Groove — Layer 1
         this.state.gameState = 'DIALOG';
-        this.dialogManager.start(CADENZA_ENCORE.success, () => { this.state.gameState = 'PLAYING'; });
+        this.dialogManager.start(CADENZA_ENCORE.success, () => {
+            this.state.gameState = 'PLAYING';
+            if (ARCHITECT.encoreBoot) this.narrative.printMessage(ARCHITECT.encoreBoot);
+        });
     },
 
     // Leave the performance without finishing: 'needverse' points you to the Wilds; 'left'
@@ -237,7 +240,7 @@ export const EncounterMethods = {
     // it is carrying your signature. 16 steps is just over the bay's longest direct shot,
     // so a clean throw always arrives armed and an aimless rattle never does.
     get HEUR_HOT() { return 16; },
-    get HEUR_BLOCK() { return 4; },      // a signature block's side, in cells
+    get HEUR_BLOCK() { return 3; },      // BL-022: 3x3 signature blocks in two rows (back + front shield)
     get HEUR_GAP() { return 2; },        // clear cells between blocks — always a lane the head fits
     get HEUR_FORM_STEPS() { return 8; }, // ping steps a WRITTEN block stays an outline (1.2s) before it sets
     get HEUR_WRITE_MAX() { return 6; },  // most written blocks alive at once
@@ -293,25 +296,33 @@ export const EncounterMethods = {
         const span = horizontal ? rows : cols;   // the axis the band runs along
         const deep = horizontal ? cols : rows;   // the axis you approach it on
         const d0 = (far === 'right' || far === 'down') ? deep - 2 - S : 2;
-        // Heur sits dead centre; the database flanks him at the block pitch, as far as
-        // whole blocks fit inside the wall ring.
+        const dFront = (far === 'right' || far === 'down') ? d0 - pitch : d0 + pitch;
+        // Heur sits dead centre in the back row; the database flanks him at block pitch,
+        // AND a front shield row of 3x3 blocks sits directly in front of him (BL-022).
         const mid = Math.floor(span / 2) - Math.floor(S / 2);
         const slots = [];
         for (let x = mid; x >= 2; x -= pitch) slots.unshift(x);
         for (let x = mid + pitch; x + S <= span - 2; x += pitch) slots.push(x);
-        const at = (x) => (horizontal ? { c: d0, r: x } : { c: x, r: d0 });
-        // NEVER SPAWN A BLOCK ON THE WORM — or in the cells it is about to drive into.
-        // The intercept fires from the room crossing, so the body is still trailing in
-        // through a doorway; entering from the far side puts the head right under the
-        // band. Blocks are solid (head contact is a wall touch), so one materialising
-        // around you would be an unavoidable death. The gaps read as displaced signatures.
-        const clear = (x) => this._heurSpotClear(at(x).c, at(x).r, S, S, 1);
-        // Heur first: he is the win condition, so he takes the free slot nearest centre.
-        const heurSlot = [...slots].sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid)).find(clear);
+        const at = (x, depth = d0) => (horizontal ? { c: depth, r: x } : { c: x, r: depth });
+        const clearAt = (x, depth = d0) => {
+            const p = at(x, depth);
+            return this._heurSpotClear(p.c, p.r, S, S, 1);
+        };
+        // Heur first: he is the win condition, so he takes the free back-row slot nearest centre.
+        const heurSlot = [...slots].sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid)).find(x => clearAt(x, d0));
         for (const x of slots) {
             const isHeur = x === (heurSlot === undefined ? mid : heurSlot);
-            if (!isHeur && !clear(x)) continue;
-            bricks.push({ ...at(x), w: S, h: S, hp: isHeur ? this.HEUR_SEALS : 1, heur: isHeur });
+            if (!isHeur && !clearAt(x, d0)) continue;
+            bricks.push({ ...at(x, d0), w: S, h: S, hp: isHeur ? this.HEUR_SEALS : 1, heur: isHeur, row: 0 });
+        }
+        // Front shield row in front of Heur and his flanking columns (if room is deep enough).
+        if (dFront >= 2 && dFront + S <= deep - 4) {
+            const hAnchor = heurSlot === undefined ? mid : heurSlot;
+            const shieldSlots = slots.filter(x => Math.abs(x - hAnchor) <= pitch * 2);
+            for (const x of shieldSlots) {
+                if (!clearAt(x, dFront)) continue;
+                bricks.push({ ...at(x, dFront), w: S, h: S, hp: 1, heur: false, shield: true, row: 1 });
+            }
         }
         return bricks;
     },
@@ -405,7 +416,10 @@ export const EncounterMethods = {
         const horizontal = (h.far === 'left' || h.far === 'right');
         const toGoalC = h.goal === 'left' ? -1 : h.goal === 'right' ? 1 : 0;
         const toGoalR = h.goal === 'up' ? -1 : h.goal === 'down' ? 1 : 0;
-        const front = 2 + this.HEUR_BLOCK + 1; // one clear cell in front of the band
+        const hasShield = h.bricks.some(b => b.shield);
+        const front = hasShield
+            ? 2 + 2 * this.HEUR_BLOCK + this.HEUR_GAP + 1
+            : 2 + this.HEUR_BLOCK + 1; // one clear cell in front of the frontmost row
         if (horizontal) {
             h.ping.c = h.far === 'right' ? h.cols - 1 - front : front;
             h.ping.r = Math.floor(h.rows / 2);
@@ -581,9 +595,9 @@ export const EncounterMethods = {
             this.audio.playDoot();
             return;
         }
-        // A wall is a soft tick — except the FAR one: a scan that got that deep was not
-        // blocked by anything, and Heur writes it down (see _heurWrite).
-        if (cell.wall && cell.side === h.far) this._heurWrite();
+        // BL-022: Letting the Ping get past your paddle and hit the wall OPPOSITE Heur
+        // (h.goal) triggers the Deletion Protocol penalty (+1 signature block on field).
+        if (cell.wall && cell.side === h.goal) this._heurWrite();
     },
 
     // Head into a brick — Heur's or an ordinary signature — is a WALL TOUCH (owner).
@@ -713,21 +727,16 @@ export const EncounterMethods = {
         return this.npcs.find(n => n.id === 'denny2') || null;
     },
 
-    // The real-time chase — driven by dt from update(), not the move-tick.
-    updateDenny2Chase(dt) {
+    // BL-031: Denny rides directly behind your tail in {5,-2} (no head-chasing!),
+    // stamping DENIED onto every cell your tail vacates until you escape north to {5,-3}.
+    updateDenny2Chase(_dt) {
         const denny = this._denny2Live();
         if (!denny) { this._denny2Timer = 0; return; }
-        if (denny.stunMs > 0) { denny.stunMs = Math.max(0, denny.stunMs - dt); return; }
-        this._denny2Timer = (this._denny2Timer || 0) + dt;
-        while (this._denny2Timer >= this.DENNY2_STEP_MS) {
-            this._denny2Timer -= this.DENNY2_STEP_MS;
-            this._pursueHead(denny);
-            if (this._denny2Catch(denny)) break;
-        }
+        if (denny.stunMs > 0) denny.stunMs = Math.max(0, denny.stunMs - _dt);
     },
 
-    // The move-tick half: stamp the cell your TAIL just vacated (permanent for the
-    // room), and re-check the catch on YOUR movement too.
+    // Move-tick: Denny clings to your wake, stamping the cell your TAIL just vacated
+    // (permanent for the room) and riding that freshly stamped cell right behind you.
     updateDenny2() {
         const denny = this._denny2Live();
         if (!denny) { this._tailPrev = null; return; }
@@ -741,14 +750,18 @@ export const EncounterMethods = {
             // a stamp that had not been drawn yet. (The wake just stays open there.)
             const occupied = this._headCanEnter(t.x, t.y)
                 || (this.apple && this.apple.x === t.x && this.apple.y === t.y)
-                || this.npcs.some(n => n.x === t.x && n.y === t.y)
+                || this.npcs.some(n => n !== denny && n.x === t.x && n.y === t.y)
                 || (this.dataMotes || []).some(m => m.x === t.x && m.y === t.y)
                 || this.stamps.some(s => s.x === t.x && s.y === t.y);
             if (vacated && !occupied) this.stamps.push({ x: t.x, y: t.y, ttl: 9999 }); // until you leave the room
+            if (vacated && !(this.snake.head.x === t.x && this.snake.head.y === t.y)) {
+                denny.x = t.x;
+                denny.y = t.y;
+                denny.notch = null;
+            }
         }
         const tail = this.snake.body[this.snake.body.length - 1];
         this._tailPrev = tail ? { x: tail.x, y: tail.y } : null;
-        this._denny2Catch(denny);
     },
 
     // Could the head step into (x, y) on THIS move-tick? Adjacent, and not the one cell
@@ -861,8 +874,38 @@ export const EncounterMethods = {
     // The ring can never seal the room: the aperture always exists and always comes back
     // around, so retreat is permanent and "the world is always traversable" holds.
     get GATE3_APERTURE() { return 7; },   // cells of gap (a door is 5)
-    get GATE3_TURN_TICKS() { return 2; }, // move-ticks per one cell of rotation
+    get GATE3_TURN_TICKS() { return 2; }, // clock ticks per one cell of rotation
     get GATE3_ENTRY_HOLD() { return 3; }, // ticks the ring stands still after you arrive
+    get GATE3_TICK_MS() { return 100; },  // fixed ms per ring tick (decoupled from your gear!)
+
+    // Wall-clock driver for THE GATE ({5,-3}): shifting into Gear 3 (30ms/cell) now gives
+    // you real speed against a steady 200ms/cell aperture instead of accelerating the ring
+    // 3.3x in your face. Direct `updateGate3()` calls remain 1-tick steps for tests.
+    updateGate3Clock(dt) {
+        if (this.worldManager.currentRoomX !== 5 || this.worldManager.currentRoomY !== -3) {
+            this._gate3Timer = 0;
+            return;
+        }
+        if (this.state.unlocked.gateRematchDone && !this._gate3Fleeing()) {
+            this._ovr = null;
+            this._gate3Blocks = null;
+            this._gate3Timer = 0;
+            return;
+        }
+        // Seed the ring on the first live frame so the entry-door gap renders immediately,
+        // and hold rotation while the post-dialog textHold waits for your first steer.
+        if (!this._ovr && !this._gate3Fleeing() && this.npcs.some(n => n.id === 'gate3')) {
+            this.updateGate3();
+            this._gate3Timer = 0;
+            return;
+        }
+        if (this._textHold && !this._gate3Fleeing()) return;
+        this._gate3Timer = (this._gate3Timer || 0) + dt;
+        if (this._gate3Timer < this.GATE3_TICK_MS) return;
+        this._gate3Timer = Math.min(this._gate3Timer - this.GATE3_TICK_MS, this.GATE3_TICK_MS);
+        this.updateGate3();
+        if (this._gate3Blocks) this._gate3Collide();
+    },
 
     // The ring path: every cell of the inner perimeter, clockwise from the top-left.
     _gate3Ring() {
@@ -1027,7 +1070,18 @@ export const EncounterMethods = {
         const el = document.getElementById('boss-status');
         if (!el) return;
         let txt = '', heur = false;
-        if (this.heur) {
+        if (this.state.gameState === 'CARDS' && this.cardUi && this.cardUi.match) {
+            const m = this.cardUi.match;
+            if (m.winner) {
+                txt = m.winner === 'local' ? 'BATCH COMPILE — 100% VICTORY' : `BATCH COMPILE — ${m.rigs.remote.name} 100%`;
+            } else if (this.cardUi.aiPending) {
+                txt = `BATCH COMPILE — ${m.rigs.remote.name}'S TURN...`;
+            } else if (m.rigs.local.launchesLeft > 0) {
+                txt = `BATCH COMPILE — YOUR TURN (${m.rigs.local.launchesLeft} LAUNCH READY)`;
+            } else {
+                txt = 'BATCH COMPILE — PRESS [E] TO COMPILE CYCLE';
+            }
+        } else if (this.heur) {
             // SEALS is the objective now, not the brick count — and ARMED/COLD is the
             // deaf-legible half of the arming rule (§2.6: never a colour cue alone).
             const hb = this.heur.bricks.find(b => b.heur);
@@ -1342,8 +1396,20 @@ export const EncounterMethods = {
         });
     },
 
-    // Denny at Port 0: mid-fight he is officially a clipboard; after, he keeps the vigil.
+    // Denny at Port 0: mid-fight he is officially a clipboard; after, he keeps the vigil
+    // (and once BATCH COMPILE is unlocked, takes friendly 0-Data parlor bouts!).
     npcDennyFinal(_npc) {
+        if (this.state.unlocked.finaleDone && this.state.unlocked.cardDeckUnlocked) {
+            if (this._parlorReadyIdx === 'denny') {
+                this._parlorReadyIdx = null;
+                this.startCardMatch('denny', 0);
+                return;
+            }
+            this._parlorReadyIdx = 'denny';
+            this.state.gameState = 'DIALOG';
+            this.dialogManager.start([...GATE_FINALE.after, CARD_WORLD_LINES.dennyInvite], () => { this.state.gameState = 'PLAYING'; });
+            return;
+        }
         this.state.gameState = 'DIALOG';
         const lines = this.state.unlocked.finaleDone ? GATE_FINALE.after : GATE_FINALE.dennyBusy;
         this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });

@@ -46,6 +46,7 @@ export class StateManager {
             coilSeen: false,           // the Architect's one-time log on first reaching a boundary (coil) room
             // Beat 6+ — Nibble's black market and the corruption-handling capability.
             nibbleMet: false,          // bumped Nibble at her deep-Wilds stall
+            shuntStashOpened: false,   // Nibble's {11,-3} Glitch-Shunt breaker unlatched by shoving a Glitch into it
             // Heur's Purge Cycle (the Body-Breakout). Owning the corrupted-Data module flags
             // you as an infection vector; the daemon intercepts you in the next open sector.
             purgeComplete: false,      // the mandatory decontamination has been survived
@@ -86,10 +87,12 @@ export class StateManager {
             mapPinsTool: false,        // the Pause-Menu annotation tool (mark rooms on your map)
             pinShapes: 0,              // how many pin SHAPES you've unlocked (the tool grants the first)
             modulesFound: [],          // 'x,y' room keys of Wilds UI modules already picked up (no respawn)
+            resonanceRadar: false,     // Deep-Sleep Booth {10,5} QoL module: Route Map find pips + room secret echo + 2-cell wall sweep
             redline: false,            // gear-meter enhancement: greys out gears your mass can't reach (a disk 2-Bit installs)
             // --- 2-BIT'S SOFTWARE, KEYS AND LOCKS (content/items.js) ----------------------
             softwareFound: [],         // ids of install disks picked up — 2-Bit can fit these
             softwareAsked: false,      // his "bring me that disk" has played
+            biteReactions: [],         // milestone reaction ids 2-Bit has delivered at his stall
             lockMap: false,            // the Lock Ledger: the route map marks doors that are still locked
             keys: 0,                   // keys carried (a locked door takes one, and keeps it)
             keysFound: [],             // 'x,y' rooms whose key has been taken (no respawn)
@@ -102,9 +105,17 @@ export class StateManager {
             // --- HYDRATIA (the shy persistence daemon, caught on the START screen) ------
             hydratiaFound: false,      // mirrored from SaveManager.hasHydratiaCaught() on run start
             hydratiaStallMet: false,   // her stall intro has played once
+            hydratiaIdle: 0,           // BL-028: rotating night-shift remarks subtly hinting at waking The Kernel
             autosaveSafe: false,       // Auto-Commit: silent autosave on entering a safe zone
             autosaveDeath: false,      // Last Breath: autosave the instant before a death wipes the run
             autosaveEvery: false,      // Frequent Commit: autosave on every room-cross
+            // --- CADENZA STUDIO 07 SOUNDBOARD (BL-030: post-Encore mixer) --------------
+            cadenzaAfterSeen: false,   // first post-Encore remark played; opens Soundboard
+            cadenzaIdle: 0,            // rotating Studio 07 booth greetings
+            musicStemMode: 0,          // 0=Unlocked Mix, 1=Bassline Solo, 2=Full 3-Stem Master, 3=Groove Muted
+            musicTimbre: 'studio',     // 'studio' | 'velvet' | 'brass'
+            musicMixMode: 0,           // 0=100% Standard, 1=135% Front-Row, 2=55% Backstage
+            shuntPuzzlesSolved: [],    // BL-033: 'x,y' sector keys of unlatched Wilds Glitch Shunt breakers
             // --- THE REFUGEE ECONOMY (Localhost starts empty; the Wilds hold its people) -
             refugeesFreed: 0,          // delivered to THE COMMONS — repopulate the town, boost Quantcy
             refugeesMined: 0,          // delivered to THE DATA MINES — passive drip, the dark tally
@@ -114,9 +125,11 @@ export class StateManager {
             mineStockpile: 0,          // un-collected mined Data (off-body, death-proof, capped)
             // --- QUANTCY (the Wilds bank: active compounding investment) ----------------
             quantcyMet: false,         // his intro has played once
+            quantcyIdle: 0,            // how many of Quantcy's rotating return-visit lines you've heard
             quantcyPrincipal: 0,       // deposited Data, held OFF-BODY in his vault (death-proof)
             quantcyYield: 0,           // accrued interest (float), claimable via withdrawal
             quantcyPayout: 0,          // withdrawn Data awaiting collection as motes at his vault
+            quantcySectors: [],        // distinct 'x,y' sectors visited during the active deposit (no doorway pacing)
             // --- FIRST-CONTACT PROTOCOLS (a scene plays once, then compresses) -----------
             // EVERY unlocked key must be declared here: applySave and resetToNewGame merge
             // over these defaults, so an UNDECLARED key written at runtime survives Load
@@ -124,7 +137,21 @@ export class StateManager {
             // baked into the next save. tests/Sprint2.test.js has a grep-guard for this.
             heurMet: false,            // Heur's full intercept has played (re-entry = "Encore.")
             heurDeletionTold: false,   // his Deletion Protocol has been explained once (then the ribbon carries it)
-            nibbleIdle: 0              // how many of Nibble's rotating idle lines you've heard
+            nibbleIdle: 0,             // how many of Nibble's rotating idle lines you've heard
+            // --- BATCH COMPILE (the pre-Quarantine program-duel card game) -------------
+            wildsCardsFound: [],       // 'x,y' sector keys of Wilds card pickups collected
+            cardsOwned: [],            // owned Software card IDs (duplicates allowed up to 3x)
+            hardwareOwned: [],         // owned Hardware component IDs (.HW / .BUS, unique)
+            cardDeckUnlocked: false,   // 2-Bit granted the Starter Rig/Deck + Pause [D] Deck Editor
+            cardTutorialDone: false,   // 2-Bit's interactive first-match BATCH COMPILE tutorial completed
+            equippedHardware: { cpu: 'stock_386sx', ram: 'loose_simm_8mb', drive: 'floppy_48kb', bus: null },
+            equippedDeck: [],          // Software card IDs installed on active Drive
+            cardWins: {},              // opponentId -> win count
+            mineMotesCollected: 0,     // total mined Data motes eaten (paces .BAK slag drops)
+            mineSlagDrops: 0,          // count of .BAK corrupted slag cards rattled from the Mine
+            mineRefineryDraws: 0,      // 5/5 Refinery motes since last Deep-Core Jackpot
+            mineJackpotsWon: [],       // mythic 5/5 Refinery artifact IDs already pulled
+            logsFound: []              // BL-029: 'x,y' sector keys of collected lore logs archived in Pause [G]
         };
         this.upgrades = {
             dataCompression: false,   // apples give +2 Data

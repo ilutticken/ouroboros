@@ -946,7 +946,7 @@ describe('The Data Mines (passive drip, capped, collected as motes)', () => {
         game.apple = { x: 380, y: 380 }; game.glitches = []; game.npcs = []; game.obstacles = [];
         game.snake.body = [{ x: 200, y: 200 }];
         step(game, { x: 20, y: 0 });
-        expect(game.state.unlocked.mineStockpile).toBeCloseTo(0.075, 5); // 0.01*5*1.5
+        expect(game.state.unlocked.mineStockpile).toBeCloseTo(0.3, 5); // 0.04*5*1.5
         game.state.unlocked.mineStockpile = 999;
         step(game, { x: 20, y: 0 });
         expect(game.state.unlocked.mineStockpile).toBe(40); // capped (>=2 miners: 20*2)

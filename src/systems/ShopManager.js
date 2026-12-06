@@ -6,6 +6,7 @@ export class ShopManager {
         this.titleEl = document.getElementById('shop-title');
         this.itemsEl = document.getElementById('shop-items');
         this.noteEl = document.getElementById('shop-note');
+        const st = this.state; // closured for dynamic desc getters below
 
         // Vendors. Each has a title, an optional CSS class (Nibble's black-market skin),
         // and a data-driven item list — {key, name, price, desc, owned(), buy()}. The
@@ -21,45 +22,79 @@ export class ShopManager {
             bite: {
                 title: "2-Bit's Node Shop",
                 cls: null,
-                // One line under the title, so a greyed row explains itself. (DRAFT.)
-                note: "He fits software. The disks are out in the Wilds.",
+                // One line under the title, so a greyed row explains itself.
+                note: "You find the disks in the Wilds; 2-Bit charges union labor to wire them in.",
                 items: [
                     { key: '1', name: 'Redline', price: 5, software: 'redline', desc: "The gear gauge greys out gears your mass can't reach.",
                       owned: () => this.state.unlocked.redline, buy: () => { this.state.unlocked.redline = true; } },
-                    { key: '2', name: 'Pivot Override', price: 10, software: 'pivot', desc: 'Press SHIFT for a safe 180 — reverse without eating your own tail.',
+                    { key: '2', name: 'Pivot Override', price: 8, software: 'pivot', desc: 'Press SHIFT for a safe 180 — reverse without eating your own tail.',
                       owned: () => this.state.upgrades.pivot, buy: () => { this.state.upgrades.pivot = true; } },
-                    { key: '3', name: 'Data Compression', price: 15, software: 'dataCompression', desc: 'Apples give +2 Data instead of +1.',
+                    { key: '3', name: 'Data Compression', price: 10, software: 'dataCompression', desc: 'Data packets give +2 Data instead of +1.',
                       owned: () => this.state.upgrades.dataCompression, buy: () => { this.state.upgrades.dataCompression = true; } },
-                    { key: '4', name: 'Reinforced Segments', price: 25, software: 'reinforcedSegments', desc: 'Hitting a Glitch costs 1 segment instead of 3.',
+                    { key: '4', name: 'Reinforced Segments', price: 12, software: 'reinforcedSegments', desc: 'Hitting a Glitch costs 1 segment instead of 3.',
                       owned: () => this.state.upgrades.reinforcedSegments, buy: () => { this.state.upgrades.reinforcedSegments = true; } },
-                    { key: '5', name: 'Topology Scanner', price: 40, software: 'scanner', desc: 'Sweep your body along a wall to reveal hidden doors. Longer sweeps light them longer.',
+                    { key: '5', name: 'Topology Scanner', price: 15, software: 'scanner', desc: 'Scrape walls to reveal hidden doors and ping what kind of sector sits next door.',
                       owned: () => this.state.upgrades.scanner, buy: () => { this.state.upgrades.scanner = true; } },
-                    { key: '6', name: 'Crumple Buffer', price: 20, software: 'crumple', desc: 'Survive a crash: shed some data and crumple, instead of dying. (Without it, a hit sends you back to the start.)',
+                    { key: '6', name: 'Crumple Buffer', price: 12, software: 'crumple', desc: 'Survive a fatal hit: shed 10 Data and rebound instead of resetting to loopback.',
                       owned: () => this.state.upgrades.crumpleLevel > 0, buy: () => { this.state.upgrades.crumpleLevel = Math.max(this.state.upgrades.crumpleLevel, 1); } },
                     // The Lock Ledger (BL-016): its disk is behind the first locked door.
-                    { key: '7', name: 'Lock Ledger', price: 10, software: 'lockMap', desc: 'Your route map marks every door that is still locked. (Hidden doors keep their secrets.)',
+                    { key: '7', name: 'Lock Ledger', price: 8, software: 'lockMap', desc: 'Your route map marks all unopened doors on visited sectors, plus keyed vaults map-wide. (Hidden doors keep their secrets.)',
                       owned: () => this.state.unlocked.lockMap, buy: () => { this.state.unlocked.lockMap = true; } },
                     // Mine-gated stock tier: appears once the Data Mines run >= 3 miners
                     // (2-Bit doesn't ask where the ore comes from). The economy's second
-                    // income multiplier. (DRAFT desc.)
-                    { key: '8', name: 'Data Compression II', price: 60, desc: 'Mine-grade packing: apples give +3 Data. (Sourced... ethically-adjacent.)',
+                    // income multiplier.
+                    { key: '8', name: 'Data Compression II', price: 50, desc: "Industrial mine-grade packing: Data packets give +3 Data. (Don't ask how they refine it.)",
                       avail: () => (this.state.unlocked.refugeesMined || 0) >= 3,
                       owned: () => this.state.upgrades.dataCompression2, buy: () => { this.state.upgrades.dataCompression2 = true; } },
                 ],
+                bouts: [
+                    { key: 'b', name: 'BATCH COMPILE — Friendly Bout', price: 0, actionLabel: 'Play',
+                      get desc() {
+                          return st.unlocked.cardTutorialDone
+                              ? "Link ribbon cables with 2-Bit's Back-Alley Broker Rig (0 Data). First win takes his Jury-Rig Turbo CPU!"
+                              : "FIRST GAME TUTORIAL (0 Data): 2-Bit walks you step-by-step through RAM, Install Queue, Bloatware, & ~ROT!";
+                      },
+                      avail: () => !!this.state.unlocked.cardDeckUnlocked,
+                      owned: () => false,
+                      buy: () => { if (this.onStartCardMatch) this.onStartCardMatch('bite', 0, false); } },
+                    { key: 't', name: 'BATCH COMPILE — Replay Tutorial', price: 0, actionLabel: 'Tutorial',
+                      desc: 'Step-by-step hands-on coaching round with 2-Bit (0 Data).',
+                      avail: () => !!(this.state.unlocked.cardDeckUnlocked && this.state.unlocked.cardTutorialDone),
+                      owned: () => false,
+                      buy: () => { if (this.onStartCardMatch) this.onStartCardMatch('bite', 0, true); } },
+                    { key: 'h', name: 'BATCH COMPILE — Broker Stakes', price: 5, actionLabel: 'Ante 5',
+                      desc: 'Shed 5 Data onto the counter; win 100% Compile to spill 10 Data motes onto Localhost floor.',
+                      avail: () => !!this.state.unlocked.cardDeckUnlocked,
+                      owned: () => false,
+                      buy: () => { if (this.onStartCardMatch) this.onStartCardMatch('bite', 5, false); } },
+                ],
             },
-            // Nibble's Black Market — cursed bargains. Everything here bends corruption
-            // to your advantage; buying the Glitch Shunt is what flags you for Heur's
-            // decontamination (telegraphed in her patter). DRAFT copy for the owner.
+            // Nibble's Black Market — heat-lamp grey-market grafts in freed heap {11,-4}.
             nibble: {
-                title: "Nibble's Black Market",
+                title: "Nibble's Freed-Heap Boutique",
                 cls: 'nibble',
+                note: "Aftermarket corruption grafts — zero checksums, zero refunds, warm lighting.",
                 items: [
-                    { key: '1', name: 'Glitch Shunt', price: 20, desc: "Your head PUSHES corruption instead of biting it. Shove a Glitch, herd it, park it somewhere load-bearing.",
+                    { key: '1', name: 'Glitch Shunt', price: 20, desc: "Nose-mounted insulated plough: your head SHOVES live Glitches along your heading instead of getting chewed.",
                       owned: () => this.state.upgrades.corruptHandler, buy: () => { this.state.upgrades.corruptHandler = true; } },
-                    { key: '2', name: 'Salvage Claws', price: 25, desc: "When corruption sheds your segments, some drop as re-collectible Data — scoop your own spilled mass back up.",
+                    { key: '2', name: 'Salvage Claws', price: 25, desc: "Magnetic tail-rakes: when corruption or a crash sheds segments, part of the spill drops as re-edible Data motes.",
                       owned: () => this.state.upgrades.salvage, buy: () => { this.state.upgrades.salvage = true; } },
-                    { key: '3', name: 'Scale Mods', price: 30, desc: "Cursed plating eats the FIRST Glitch bite in each room for free. One bite. Then it's hungry again.",
+                    { key: '3', name: 'Scale Mods', price: 30, desc: "Ablative hex-plating: eats the FIRST Glitch bite in every sector for free before needing a room reset.",
                       owned: () => this.state.upgrades.glitchWard, buy: () => { this.state.upgrades.glitchWard = true; } },
+                    { key: '4', name: 'Scorched Overclock CPU', price: 18, desc: 'BATCH COMPILE .HW Component: 2 Launches/cy! (Your 2nd Launch in a cycle injects +2 ROT onto your rig.)',
+                      avail: () => !!this.state.unlocked.cardDeckUnlocked,
+                      owned: () => (this.state.unlocked.hardwareOwned || []).includes('scorched_overclock'),
+                      buy: () => {
+                          if (!Array.isArray(this.state.unlocked.hardwareOwned)) this.state.unlocked.hardwareOwned = [];
+                          if (!this.state.unlocked.hardwareOwned.includes('scorched_overclock')) this.state.unlocked.hardwareOwned.push('scorched_overclock');
+                      } },
+                ],
+                bouts: [
+                    { key: 'b', name: 'BATCH COMPILE — Heap Hustle', price: 10, actionLabel: 'Ante 10',
+                      desc: "Shed 10 Data; out-compile Nibble's scorched rig to win 20 Data + HEAP_LEECH.SYS (first win).",
+                      avail: () => !!this.state.unlocked.cardDeckUnlocked,
+                      owned: () => false,
+                      buy: () => { if (this.onStartCardMatch) this.onStartCardMatch('nibble', 10); } },
                 ],
             },
         };
@@ -67,19 +102,24 @@ export class ShopManager {
         // QUANTCY'S TRUST — the Wilds bank. Deposits are REPEATABLE rows (owned() only
         // trips at the vault cap) that run through the normal purchase/spend path, so
         // Data = segments holds: banking Data physically shrinks you. The vault cap and
-        // interest both grow with FREED refugees (the light-side synergy). All DRAFT copy.
-        const st = this.state; // closured for the dynamic desc getters below
+        // interest both grow with FREED refugees (the light-side synergy), and interest
+        // compounds per DISTINCT sector explored during the deposit.
         const vaultCap = () => 100 + 50 * (st.unlocked.refugeesFreed || 0);
+        const yieldPct = () => (3 + 0.5 * (st.unlocked.refugeesFreed || 0)).toFixed(1);
         const mkDeposit = (key, amt) => ({
             key, name: `Deposit ${amt}`, price: amt,
-            get desc() { return `Shed ${amt} Data into the vault. It compounds while you roam. (Vault cap: ${vaultCap()}.)`; },
+            get desc() { return `Shed ${amt} Data into the vault (+${yieldPct()}% per new sector charted; cap ${vaultCap()}).`; },
             owned: () => (st.unlocked.quantcyPrincipal || 0) + amt > vaultCap(),
             ownedLabel: 'VAULT FULL',
-            buy: () => { st.unlocked.quantcyPrincipal = (st.unlocked.quantcyPrincipal || 0) + amt; },
+            buy: () => {
+                if ((st.unlocked.quantcyPrincipal || 0) === 0) st.unlocked.quantcySectors = ['7,-2'];
+                st.unlocked.quantcyPrincipal = (st.unlocked.quantcyPrincipal || 0) + amt;
+            },
         });
         this.vendors.quantcy = {
             title: "Quantcy's Trust",
             cls: null,
+            note: "Off-body reserves survive death; interest compounds for each new sector you chart.",
             items: [
                 mkDeposit('1', 10),
                 mkDeposit('2', 25),
@@ -97,6 +137,13 @@ export class ShopManager {
                     buy: () => { if (this.onQuantcyWithdraw) this.onQuantcyWithdraw(); },
                 },
             ],
+            bouts: [
+                { key: 'b', name: 'BATCH COMPILE — Fiduciary Audit', price: 5, actionLabel: 'Ante 5',
+                  desc: 'Shed 5 Data; beat Quantcy\'s compounding rig to win 10 Data + ECC_VAULT_6MB.HW (first win).',
+                  avail: () => !!st.unlocked.cardDeckUnlocked,
+                  owned: () => false,
+                  buy: () => { if (this.onStartCardMatch) this.onStartCardMatch('quantcy', 5); } },
+            ],
         };
 
         // HYDRATIA'S STALL — the autosave machinery (Localhost, post-catch). Each item is
@@ -106,17 +153,90 @@ export class ShopManager {
         // single evolving autosave; Cache = the manual named FILES). Each tier requires
         // the last, so her stall always shows exactly the NEXT step of the same product.
         this.vendors.hydratia = {
-            title: "Hydratia's Shadow Copy",
+            title: "Hydratia's Shadow Bucket",
             cls: null,
+            note: "Rolling off-book progress backups — never overwrites Cache's manual ROM file.",
             items: [
-                { key: '1', name: 'Shadow Copy I — Auto-Commit', price: 20, desc: 'She copies your progress each time you reach a safe zone. To use it: file menu, pick the file, press [R].',
+                { key: '1', name: 'Shadow Copy I — Auto-Commit', price: 20, desc: 'Quietly copies your progress each time you enter Localhost. Restore from the file menu with [R].',
                   owned: () => this.state.unlocked.autosaveSafe, buy: () => { this.state.unlocked.autosaveSafe = true; } },
-                { key: '2', name: 'Shadow Copy II — Last Breath', price: 25, desc: 'She also copies you the instant before a death. Progress only — carried Data still dies with you. Same [R] on the file menu.',
+                { key: '2', name: 'Shadow Copy II — Last Breath', price: 25, desc: 'Also copies your progress the split-second before a fatal crash (carried Data still spills). Restore via [R].',
                   avail: () => this.state.unlocked.autosaveSafe,
                   owned: () => this.state.unlocked.autosaveDeath, buy: () => { this.state.unlocked.autosaveDeath = true; } },
-                { key: '3', name: 'Shadow Copy III — Frequent Commit', price: 30, desc: 'She copies you in every sector you enter. She would like it noted that this is a lot of sectors. Same [R] on the file menu.',
+                { key: '3', name: 'Shadow Copy III — Frequent Commit', price: 30, desc: 'Copies your progress on every single sector crossing — twice the mopping, zero lost errands. Restore via [R].',
                   avail: () => this.state.unlocked.autosaveDeath,
                   owned: () => this.state.unlocked.autosaveEvery, buy: () => { this.state.unlocked.autosaveEvery = true; } },
+            ],
+            bouts: [
+                { key: 'b', isBout: true, name: 'BATCH COMPILE — Quiet Pass', price: 0, actionLabel: 'Play',
+                  desc: "Link cables across Hydratia's mopped counter (0 Data). First win awards SHADOW_COMMIT.SYS!",
+                  avail: () => !!st.unlocked.cardDeckUnlocked,
+                  owned: () => false,
+                  buy: () => { if (this.onStartCardMatch) this.onStartCardMatch('hydratia', 0); } },
+                { key: 'h', isBout: true, name: 'BATCH COMPILE — Bucket Stakes', price: 5, actionLabel: 'Ante 5',
+                  desc: 'Shed 5 Data; win 100% Compile to spill 10 Data motes beside the counter.',
+                  avail: () => !!st.unlocked.cardDeckUnlocked,
+                  owned: () => false,
+                  buy: () => { if (this.onStartCardMatch) this.onStartCardMatch('hydratia', 5); } },
+            ],
+        };
+
+        // CADENZA'S STUDIO 07 SOUNDBOARD (BL-030 — post-Encore stem mixer + synth bench).
+        const STEM_LABELS = [
+            'Unlocked Broadcast Mix (plays active world layers)',
+            'Bassline Stem Solo (isolates 88-BPM Locked Groove)',
+            'Studio 3-Stem Master (Bass + Arpeggio + Lead/Drums)',
+            'Groove Muted — Standby (silences loop; HUSH stays asleep)',
+        ];
+        const TIMBRE_ORDER = ['studio', 'velvet', 'brass'];
+        const TIMBRE_LABELS = {
+            studio: 'Studio Pulse (crisp 8-bit duty-cycle pulse + triangle)',
+            velvet: 'Velvet Flute (warm sine sub-bass + mellow triangle lead)',
+            brass: 'Brass Sawtooth (bright analog sawtooth + square choir)',
+        };
+        const MIX_LABELS = [
+            '100% Concert Standard',
+            '135% Front-Row Boost',
+            '55% Subtle Background',
+        ];
+        this.vendors.cadenza = {
+            title: "Cadenza's Studio 07 Soundboard",
+            cls: null,
+            note: '88-BPM ROM Broadcast Console — patch stems, oscillator voicings, and mix free of charge.',
+            items: [
+                { key: '1', name: 'Stem Arrangement', price: 0, actionLabel: 'Cycle',
+                  get desc() { return `Active Stem: ${STEM_LABELS[st.unlocked.musicStemMode || 0]}`; },
+                  owned: () => false,
+                  buy: () => {
+                      st.unlocked.musicStemMode = ((st.unlocked.musicStemMode || 0) + 1) % STEM_LABELS.length;
+                      if (this.onSoundboardChange) this.onSoundboardChange();
+                  } },
+                { key: '2', name: 'Synth Voicing', price: 0, actionLabel: 'Switch',
+                  get desc() { return `Oscillator Rack: ${TIMBRE_LABELS[st.unlocked.musicTimbre || 'studio'] || TIMBRE_LABELS.studio}`; },
+                  owned: () => false,
+                  buy: () => {
+                      const idx = TIMBRE_ORDER.indexOf(st.unlocked.musicTimbre || 'studio');
+                      st.unlocked.musicTimbre = TIMBRE_ORDER[(idx + 1) % TIMBRE_ORDER.length];
+                      if (this.onSoundboardChange) this.onSoundboardChange();
+                  } },
+                { key: '3', name: 'Accompaniment Balance', price: 0, actionLabel: 'Adjust',
+                  get desc() { return `Monitor Level: ${MIX_LABELS[st.unlocked.musicMixMode || 0]}`; },
+                  owned: () => false,
+                  buy: () => {
+                      st.unlocked.musicMixMode = ((st.unlocked.musicMixMode || 0) + 1) % MIX_LABELS.length;
+                      if (this.onSoundboardChange) this.onSoundboardChange();
+                  } },
+            ],
+            bouts: [
+                { key: 'b', isBout: true, name: 'BATCH COMPILE — Studio Jam', price: 0, actionLabel: 'Play',
+                  desc: "Duet with Cadenza's Studio 07 Harmonic Rig (0 Data). First win awards DA_CAPO_ARIA.EXE!",
+                  avail: () => !!st.unlocked.cardDeckUnlocked,
+                  owned: () => false,
+                  buy: () => { if (this.onStartCardMatch) this.onStartCardMatch('cadenza', 0); } },
+                { key: 'h', isBout: true, name: 'BATCH COMPILE — Backstage Stakes', price: 5, actionLabel: 'Ante 5',
+                  desc: 'Shed 5 Data; win 100% Compile to spill 10 Data motes onto Sound Test 07.',
+                  avail: () => !!st.unlocked.cardDeckUnlocked,
+                  owned: () => false,
+                  buy: () => { if (this.onStartCardMatch) this.onStartCardMatch('cadenza', 5); } },
             ],
         };
 
@@ -125,6 +245,8 @@ export class ShopManager {
         this.onSpend = null;   // Data = segments: set by Game to shrink the body when you spend
         this.onQuantcyWithdraw = null; // set by Game: converts the vault to motes in his room
         this.onHydratiaTier = null;    // set by Game: a bought Shadow Copy tier commits immediately
+        this.onSoundboardChange = null; // set by Game: syncs Cadenza's Soundboard settings to AudioEngine
+        this.onStartCardMatch = null;  // set by Game: closes shop and boots BATCH COMPILE match
         this.activeVendor = 'bite';
         this.rows = [];        // live {item, el, btn} for the open vendor
 
@@ -135,6 +257,12 @@ export class ShopManager {
         // Back-compat: the currently-active vendor's item list (the dev cheat / tests
         // call updateUI against "the shop").
         return this.vendors[this.activeVendor] ? this.vendors[this.activeVendor].items : [];
+    }
+
+    get activeRows() {
+        const v = this.vendors[this.activeVendor];
+        if (!v) return [];
+        return [...(v.items || []), ...(v.bouts || [])];
     }
 
     purchase(it) {
@@ -150,12 +278,11 @@ export class ShopManager {
         // trigger is an event (reach a safe zone / die / cross a sector) — a buyer who
         // refreshed the page before the next trigger had paid for a backup that had
         // never once run (playtest round 4). The purchase is the first commit.
-        if (this.activeVendor === 'hydratia' && this.onHydratiaTier) this.onHydratiaTier();
+        if (this.activeVendor === 'hydratia' && !it.isBout && this.onHydratiaTier) this.onHydratiaTier();
         this.audio.playBeep();
-        // Vendors with LIVE row text (Quantcy's holdings) re-render so the numbers are
-        // honest immediately, not on the next open. (A withdraw closes the overlay first;
-        // re-rendering a hidden overlay is harmless.)
-        if (this.activeVendor === 'quantcy') this._renderRows();
+        // Vendors with LIVE row text (Quantcy's holdings, Cadenza's Soundboard) re-render
+        // so the numbers/labels are honest immediately, not on the next open.
+        if (this.activeVendor === 'quantcy' || this.activeVendor === 'cadenza') this._renderRows();
         this.updateUI();
     }
 
@@ -184,7 +311,8 @@ export class ShopManager {
                 this.overlay.scrollTop += e.key === 'ArrowDown' ? 60 : -60;
                 return;
             }
-            const it = this.items.find(i => i.key === e.key);
+            const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+            const it = this.activeRows.find(i => (i.key.length === 1 ? i.key.toLowerCase() : i.key) === k);
             if (it) this.purchase(it);
         });
     }
@@ -194,7 +322,7 @@ export class ShopManager {
         this.rows = [];
         if (!this.itemsEl) return;
         this.itemsEl.innerHTML = '';
-        for (const item of this.items) {
+        for (const item of this.activeRows) {
             if (item.avail && !item.avail()) continue; // gated stock (e.g. mine tiers) stays off the shelf
             const row = document.createElement('div');
             row.className = 'shop-item';
@@ -211,13 +339,14 @@ export class ShopManager {
             } else {
                 name.innerText = item.software
                     ? (item.owned() ? item.name : `${item.name} (fit: ${item.price} Data)`)
-                    : `${item.name} (${item.price} Data)`;
+                    : (item.actionLabel && item.price === 0 ? item.name : `${item.name} (${item.price} Data)`);
                 desc.innerText = item.desc;
             }
             text.appendChild(name);
             if (desc.innerText) text.appendChild(desc);
             const btn = document.createElement('button');
-            btn.innerText = `[${item.key}] Buy`;
+            const keyDisp = item.key.toUpperCase();
+            btn.innerText = item.actionLabel ? `[${keyDisp}] ${item.actionLabel}` : `[${keyDisp}] Buy`;
             btn.addEventListener('click', () => this.purchase(item));
             row.appendChild(text); row.appendChild(btn);
             this.itemsEl.appendChild(row);
@@ -271,7 +400,10 @@ export class ShopManager {
                 btn.disabled = true;
                 btn.style.opacity = 0.5;
             } else {
-                btn.innerText = item.software ? `[${item.key}] Fit` : `[${item.key}] Buy`;
+                const keyDisp = item.key.toUpperCase();
+                btn.innerText = item.actionLabel
+                    ? `[${keyDisp}] ${item.actionLabel}`
+                    : (item.software ? `[${keyDisp}] Fit` : `[${keyDisp}] Buy`);
                 btn.disabled = this.state.score < item.price;
                 btn.style.opacity = this.state.score < item.price ? 0.6 : 1;
             }

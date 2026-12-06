@@ -188,14 +188,17 @@ describe('The finite Wilds — the Kernel\'s coil', () => {
         expect(wm.getWeakPoint(6, 0, 'right')).toBeTruthy();
         expect(wm.isWeakPointRevealed(6, 0, 'right')).toBe(true);
         expect(wm.isWeakPointRevealed(5, 0, 'up')).toBe(true);
-        // the Scanner doors: the finale door, the Booth pocket, the Vault
-        expect(wm.isWeakPointRevealed(5, -4, 'up')).toBe(false);
-        expect(wm.isWeakPointRevealed(9, 4, 'right')).toBe(false);
-        expect(wm.isWeakPointRevealed(10, 4, 'down')).toBe(false);
-        expect(wm.isWeakPointRevealed(1, -5, 'down')).toBe(false);
-        // a sweep lights one up
-        wm.revealWeakPoint(9, 4, 'right', 1000);
+        // HUSH's Booth corridor ({9,4}->{10,4}->{10,5}) uses visible doors (HUSH is the gate)
         expect(wm.isWeakPointRevealed(9, 4, 'right')).toBe(true);
+        expect(wm.isWeakPointRevealed(10, 4, 'down')).toBe(true);
+        // the Scanner doors: the finale door, the Vault, and the two Wilds pockets
+        expect(wm.isWeakPointRevealed(5, -4, 'up')).toBe(false);
+        expect(wm.isWeakPointRevealed(1, -5, 'down')).toBe(false);
+        expect(wm.isWeakPointRevealed(0, 4, 'down')).toBe(false);
+        expect(wm.isWeakPointRevealed(8, -4, 'up')).toBe(false);
+        // a sweep lights one up
+        wm.revealWeakPoint(1, -4, 'up', 1000);
+        expect(wm.isWeakPointRevealed(1, -4, 'up')).toBe(true);
     });
 
     it('Cache has a guaranteed fight-free bypass (x=4 dogleg) AND the climbable x=5 gauntlet', () => {
@@ -1365,19 +1368,31 @@ describe('The Ascent — Beat 7, the Fall-Through, the Override', () => {
         expect(game.stamps.length).toBe(0);
     });
 
-    it('the Fall-Through chase runs on HIS clock: faster than gear 2, slower than gear 3', () => {
-        const game = newGame();
+    it('BL-031: Denny rides your tail in {5,-2} (instead of chasing your head) and the arena spawns obstacles', () => {
+        const game = newGame(1000, 560);
+        game.state.unlocked.ascentArmed = true;
         game.worldManager.currentRoomX = 5;
         game.worldManager.currentRoomY = -2;
-        game.apple = { x: 300, y: 300 };
+        const room = game.worldManager.getOrCreateRoom(game.state.unlocked);
+        expect(room.obstacles.length).toBeGreaterThanOrEqual(4);
+
+        game.apple = { x: 40, y: 40 };
         game.obstacles = []; game.glitches = [];
         const denny = new NPC(300, 300, 20, 'denny2', []);
         game.npcs = [denny];
-        game.snake.body = [{ x: 60, y: 60 }];
-        const before = { x: denny.x, y: denny.y };
-        game.updateDenny2Chase(120); // 120ms = 3 steps at 40ms/cell (gear2=50, gear3=30)
-        const moved = (Math.abs(denny.x - before.x) + Math.abs(denny.y - before.y)) / 20;
-        expect(moved).toBe(3);
+        game.snake.body = [{ x: 200, y: 200 }, { x: 180, y: 200 }];
+
+        // Elapsed dt does NOT make him chase your head:
+        game.updateDenny2Chase(200);
+        expect(denny.x).toBe(300);
+        expect(denny.y).toBe(300);
+
+        // Moving steps your tail forward -> Denny rides onto the cell your tail vacated and stamps it!
+        step(game, { x: 20, y: 0 }); // primes _tailPrev = (180,200) -> after move tail is (200,200)
+        step(game, { x: 20, y: 0 }); // vacates (200,200) -> stamped + Denny rides (200,200)!
+        expect(denny.x).toBe(200);
+        expect(denny.y).toBe(200);
+        expect(game.stamps).toContainEqual(expect.objectContaining({ x: 200, y: 200 }));
     });
 
     it('THE GATE is a rotating ring with ONE aperture that always comes back around', () => {
@@ -1504,7 +1519,8 @@ describe('The Ascent — Beat 7, the Fall-Through, the Override', () => {
         const denny = new NPC(220, 120, 20, 'denny2', []); // beside the head
         game.npcs = [denny];
 
-        game.update(100); // his clock fires the catch, then a full move-tick runs on it
+        game._denny2Catch(denny);
+        game.update(100); // a full move-tick runs on the crumpled throw
 
         expect(game.state.gameState).toBe('PLAYING');                // NOT die('self')
         expect(game.input.direction).toEqual({ x: 0, y: 20 });       // hurled back toward the south door
@@ -1529,6 +1545,7 @@ describe('The Ascent — Beat 7, the Fall-Through, the Override', () => {
         const denny = new NPC(x, bottom - 20, 20, 'denny2', []);
         game.npcs = [denny];
 
+        game._denny2Catch(denny);
         game.update(100);
 
         expect(game.state.gameState).toBe('PLAYING');           // the old throw: straight into the wall

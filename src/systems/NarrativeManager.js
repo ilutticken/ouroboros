@@ -47,6 +47,22 @@ export class NarrativeManager {
         this.processQueue();
     }
 
+    // Non-blocking instant line for the BATCH COMPILE ribbon console (tutorials,
+    // turn-by-turn play recaps, and opponent smack talk). Never sets isPrinting or
+    // awaitingRelease so exiting the card table never leaves the overworld frozen.
+    appendInstant(msg, prefix = '') {
+        if (!this.terminal || !msg) return;
+        const bot = document.getElementById('ui-layer-bottom');
+        if (bot && bot.classList.contains('hidden')) bot.classList.remove('hidden');
+        const line = document.createElement('div');
+        line.className = 'narrative-line';
+        line.textContent = prefix ? `${prefix}${msg}` : msg;
+        this.terminal.appendChild(line);
+        const old = this.terminal.querySelectorAll('.narrative-line');
+        for (let i = 0; i < old.length - 30; i++) old[i].remove();
+        this.terminal.scrollTop = this.terminal.scrollHeight;
+    }
+
     // A keypress while a log is TYPING fast-completes the current line. It never
     // releases the latch — that takes an explicit release() (Space), the two-press
     // model that matches the dialog boxes: first press finishes the type-out, second

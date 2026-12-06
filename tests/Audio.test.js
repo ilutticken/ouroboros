@@ -21,7 +21,7 @@ import { installFakeAudio } from './helpers.js';
 const VOICES = [
     'playBeep', 'playBump', 'playDoot', 'playDeath', 'playWub', 'playGlide',
     'playMaterialize', 'playCorruptHit', 'playDenied', 'playCrash', 'playCadenzaSong',
-    'playScannerPing', 'playCrack', 'playEncoreNote',
+    'playScannerPing', 'playCrack', 'playEncoreNote', 'playMineThud',
 ];
 
 describe('AudioEngine (real synthesis, fake AudioContext)', () => {

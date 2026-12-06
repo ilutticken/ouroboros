@@ -24,9 +24,19 @@ body {
    overhanging the play field by 150px a side while the HUD sat in the window's corners. */
 #cabinet {
     --ui-scale: 1;
+    --coil-prox: 0;
     position: relative;
     display: flex;
     flex-direction: column;
+}
+
+/* Approaching the Kernel's outer coil hushes the cabinet chrome alongside Audio.setDuck:
+   the ribbons dim and desaturate with proximity, leaving hidden overlays untouched. */
+#cabinet.coil-near #ui-layer:not(.hidden),
+#cabinet.coil-near #ui-layer-bottom:not(.hidden) {
+    opacity: calc(1 - 0.42 * var(--coil-prox));
+    filter: saturate(calc(1 - 0.5 * var(--coil-prox)));
+    transition: opacity 0.15s linear;
 }
 
 /* Exactly the canvas box, so `top: 20%` in an overlay below means 20% of the PLAY FIELD. */
@@ -200,6 +210,7 @@ button:hover {
     letter-spacing: 0.2em;
     margin-bottom: calc(6px * var(--ui-scale));
     flex: 0 0 auto;
+    animation: blink 1s infinite;
 }
 
 /* The gear gauge (top ribbon, by your Data): label + three pips + optional Redline
@@ -315,7 +326,8 @@ button:hover {
    blink holds steady) while this prompt kept strobing at 1Hz beside it — §2.6 says
    nothing strobes. GameEngine.applySettings mirrors the in-game toggle (which itself
    defaults from the OS preference) onto the root element as this class. */
-.reduce-motion #dialog-prompt {
+.reduce-motion #dialog-prompt,
+.reduce-motion .narrative-advance {
     animation: none;
 }
 

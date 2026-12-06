@@ -4,7 +4,7 @@
   "description": "An incremental RPG disguised as a minimalist Snake clone. A static, build-free ES-module web game — see ARCHITECTURE.md.",
   "type": "module",
   "scripts": {
-    "start": "npx --yes serve -p 8080 .",
+    "start": "node scripts/dev-server.js",
     "test": "vitest",
     "test:run": "vitest run",
     "lint": "eslint .",

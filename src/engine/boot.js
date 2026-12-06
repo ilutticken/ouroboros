@@ -189,6 +189,18 @@ export const BootMethods = {
         this.applyMotionSetting();
     },
 
+    syncSoundboardAudio(ensureInit = false) {
+        if (ensureInit && typeof this.audio.init === 'function') this.audio.init();
+        const u = this.state.unlocked;
+        const MIX_SCALES = [1.0, 1.35, 0.55];
+        if (typeof this.audio.setMusicTimbre === 'function') this.audio.setMusicTimbre(u.musicTimbre || 'studio');
+        if (typeof this.audio.setMusicMix === 'function') this.audio.setMusicMix(MIX_SCALES[u.musicMixMode || 0] ?? 1.0);
+        if (typeof this.audio.setMusicStemMode === 'function') this.audio.setMusicStemMode(u.musicStemMode || 0);
+        if (ensureInit && (u.musicLayer || 0) > 0 && typeof this.audio.setMusicLayer === 'function') {
+            this.audio.setMusicLayer(u.musicLayer);
+        }
+    },
+
     applyMotionSetting() {
         if (typeof document === 'undefined' || !document.documentElement) return;
         document.documentElement.classList.toggle('reduce-motion', !!this.settings.reduceMotion);
@@ -342,6 +354,9 @@ export const BootMethods = {
     // replacing the object.
     resetToNewGame() {
         this.audio.stopMusic(); // a fresh run starts from silence (Layer 0)
+        if (typeof this.audio.setMusicStemMode === 'function') this.audio.setMusicStemMode(0);
+        if (typeof this.audio.setMusicTimbre === 'function') this.audio.setMusicTimbre('studio');
+        if (typeof this.audio.setMusicMix === 'function') this.audio.setMusicMix(1.0);
         const fresh = new StateManager();
         Object.assign(this.state.unlocked, fresh.unlocked);
         Object.assign(this.state.upgrades, fresh.upgrades);
@@ -423,7 +438,20 @@ export const BootMethods = {
             unlocked: { ...this.state.unlocked, visitedRooms: [...(this.state.unlocked.visitedRooms || [])],
                         guidedSectors: [...(this.state.unlocked.guidedSectors || [])],
                         softwareFound: [...(this.state.unlocked.softwareFound || [])],
-                        keysFound: [...(this.state.unlocked.keysFound || [])] },
+                        biteReactions: [...(this.state.unlocked.biteReactions || [])],
+                        quantcySectors: [...(this.state.unlocked.quantcySectors || [])],
+                        keysFound: [...(this.state.unlocked.keysFound || [])],
+                        modulesFound: [...(this.state.unlocked.modulesFound || [])],
+                        refugeesDelivered: [...(this.state.unlocked.refugeesDelivered || [])],
+                        wildsCardsFound: [...(this.state.unlocked.wildsCardsFound || [])],
+                        cardsOwned: [...(this.state.unlocked.cardsOwned || [])],
+                        hardwareOwned: [...(this.state.unlocked.hardwareOwned || [])],
+                        equippedHardware: { ...(this.state.unlocked.equippedHardware || {}) },
+                        equippedDeck: [...(this.state.unlocked.equippedDeck || [])],
+                        cardWins: { ...(this.state.unlocked.cardWins || {}) },
+                        mineJackpotsWon: [...(this.state.unlocked.mineJackpotsWon || [])],
+                        logsFound: [...(this.state.unlocked.logsFound || [])],
+                        shuntPuzzlesSolved: [...(this.state.unlocked.shuntPuzzlesSolved || [])] },
             upgrades: { ...this.state.upgrades },
             biteTopicsHeard: this.state.biteTopicsHeard,
             deathCode: this.deathCode,
@@ -458,7 +486,20 @@ export const BootMethods = {
         const disks = new Set(Array.isArray(u0.softwareFound) ? u0.softwareFound : []);
         for (const id of Object.keys(SOFTWARE)) if (this.softwareInstalled(id)) disks.add(id);
         u0.softwareFound = [...disks];
+        u0.biteReactions = [...(Array.isArray(u0.biteReactions) ? u0.biteReactions : [])];
+        u0.quantcySectors = [...(Array.isArray(u0.quantcySectors) ? u0.quantcySectors : [])];
         u0.keysFound = [...(Array.isArray(u0.keysFound) ? u0.keysFound : [])];
+        u0.modulesFound = [...(Array.isArray(u0.modulesFound) ? u0.modulesFound : [])];
+        u0.refugeesDelivered = [...(Array.isArray(u0.refugeesDelivered) ? u0.refugeesDelivered : [])];
+        u0.wildsCardsFound = [...(Array.isArray(u0.wildsCardsFound) ? u0.wildsCardsFound : [])];
+        u0.cardsOwned = [...(Array.isArray(u0.cardsOwned) ? u0.cardsOwned : [])];
+        u0.hardwareOwned = [...(Array.isArray(u0.hardwareOwned) ? u0.hardwareOwned : [])];
+        u0.equippedHardware = Object.assign({}, fresh.unlocked.equippedHardware, u0.equippedHardware || {});
+        u0.equippedDeck = [...(Array.isArray(u0.equippedDeck) ? u0.equippedDeck : [])];
+        u0.cardWins = Object.assign({}, u0.cardWins || {});
+        u0.mineJackpotsWon = [...(Array.isArray(u0.mineJackpotsWon) ? u0.mineJackpotsWon : [])];
+        u0.logsFound = [...(Array.isArray(u0.logsFound) ? u0.logsFound : [])];
+        u0.shuntPuzzlesSolved = [...(Array.isArray(u0.shuntPuzzlesSolved) ? u0.shuntPuzzlesSolved : [])];
         this.state.biteTopicsHeard = d.biteTopicsHeard || 0;
         this.deathCode = d.deathCode || '';
         this.mapPins = d.mapPins ? { ...d.mapPins } : {};
@@ -495,14 +536,11 @@ export const BootMethods = {
         this.state.unlocked.guidedSectors = (d.unlocked && Array.isArray(d.unlocked.guidedSectors))
             ? [...d.unlocked.guidedSectors]
             : [...visited].filter(k => ARCHITECT.guide[k]);
-        this.worldManager.currentRoomX = 0;
-        this.worldManager.currentRoomY = 0;
+        const dest = this.respawnDestination();
+        this.worldManager.currentRoomX = dest.x;
+        this.worldManager.currentRoomY = dest.y;
         this._markVisited();
-        this.snake.reset(
-            Math.floor(this.canvas.width / 2 / this.gridSize) * this.gridSize,
-            Math.floor(this.canvas.height / 2 / this.gridSize) * this.gridSize,
-            this.hasBiteSegment
-        );
+        this.snake.reset(dest.spawnX, dest.spawnY, this.hasBiteSegment);
         this.input.reset();
         this.gear = 0; this.speed = this.baseSpeed; this.pendingUnfold = 0;
         this.moduleLoad = null; this.bursts = [];
@@ -562,6 +600,7 @@ export const BootMethods = {
             this.narrative.online = true;
         }
         this.refreshScore();
+        if (typeof this.syncSoundboardAudio === 'function') this.syncSoundboardAudio(false);
         this.audio.setMusicLayer(this.state.unlocked.musicLayer || 0); // sync the soundtrack to the loaded layer (0 = silence)
         return true;
     },

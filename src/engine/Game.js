@@ -14,12 +14,13 @@ import { SaveManager } from '../systems/SaveManager.js';
 // handlers moved to npcs.js and the set-pieces to encounters.js.
 import { TWO_BIT, GATE, ARCHITECT, LOST_VERSE, HEUR, HUSH_INTERCEPT, DENNY_REMATCH,
          GATE_OVERRIDE, GATE_FINALE, ROM_DOOR_BONK, PORT0_COMPILING,
-         HYDRATIA_DEATH, INVENTORY_NAMES, UI_MODULES, LOCKED_DOOR } from '../content/dialogue.js';
+         HYDRATIA_DEATH, INVENTORY_NAMES, UI_MODULES, LOCKED_DOOR, ARCHIVE_LOGS } from '../content/dialogue.js';
 import { SOFTWARE } from '../content/items.js';
 import { classifyRoomBeyond } from '../systems/RoomGenerator.js';
 import { EncounterMethods } from './encounters.js';
 import { BootMethods } from './boot.js';
 import { NpcMethods } from './npcs.js';
+import { CardMethods } from './cardController.js';
 
 // Keys that are never a "continue" on the death screen: on their own they are a hand
 // resting on the keyboard, not an answer to PRESS ANY KEY (see _continueKeyOk).
@@ -67,6 +68,18 @@ export class GameEngine {
         // play (go grow / find her lost verse, then return). Arrows fall through to InputHandler
         // for steering; gear taps are already gated to PLAYING, so the tempo stays locked.
         window.addEventListener('keydown', (e) => {
+            if (this._intakeConfirmPending && this.state.gameState === 'DIALOG') {
+                if (!e.repeat && (e.key === 'Escape' || e.key === 'n' || e.key === 'N')) {
+                    this.cancelIntakeConfirm();
+                    e.stopImmediatePropagation();
+                    return;
+                }
+            }
+            if (this.state.gameState === 'CARDS') {
+                this.handleCardMatchKey(e);
+                e.stopImmediatePropagation();
+                return;
+            }
             if (this.state.gameState !== 'ENCORE') return;
             if (e.key === 'Escape') { this.exitEncore('left'); e.stopImmediatePropagation(); }
         });
@@ -90,6 +103,8 @@ export class GameEngine {
         this.shopManager.onSpend = (price) => this.spendData(price); // Data = segments: buying shrinks you
         this.shopManager.onQuantcyWithdraw = () => this.quantcyWithdraw(); // the vault empties into his room as motes
         this.shopManager.onHydratiaTier = () => this.autoCommit(); // a bought tier writes its first copy NOW
+        this.shopManager.onSoundboardChange = () => this.syncSoundboardAudio(true);
+        this.shopManager.onStartCardMatch = (oppId, ante, forceTut) => { this.shopManager.close(); this.startCardMatch(oppId, ante, forceTut); };
         this.worldManager = new WorldManager(canvas, this.gridSize);
         this.saveManager = new SaveManager();
         this._saveFlash = 0; // ms remaining on a "SAVED"/"LOADED" pause-menu toast
@@ -158,8 +173,21 @@ export class GameEngine {
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !e.repeat && this.state.unlocked.pauseMenu) {
                 if (this.state.gameState === 'PLAYING') {
+                    this.deckEditorOpen = false;
+                    this.logArchiveOpen = false;
                     this.state.gameState = 'PAUSED';
                 } else if (this.state.gameState === 'PAUSED') {
+                    if (this.deckEditorOpen) {
+                        this.closeDeckEditor();
+                        e.stopImmediatePropagation();
+                        return;
+                    }
+                    if (this.logArchiveOpen) {
+                        this.logArchiveOpen = false;
+                        this.audio.playDoot();
+                        e.stopImmediatePropagation();
+                        return;
+                    }
                     this.state.gameState = 'PLAYING';
                     if (this.onUnpauseCallback) {
                         this.onUnpauseCallback();
@@ -219,12 +247,30 @@ export class GameEngine {
         // (also a PAUSED state) — loading out of that left isSuspended stuck true.
         window.addEventListener('keydown', (e) => {
             if (this.state.gameState !== 'PAUSED' || this.state.isSuspended) return;
+            if (this.deckEditorOpen) {
+                this.handleDeckEditorKey(e);
+                e.stopImmediatePropagation();
+                return;
+            }
+            if (this.logArchiveOpen) {
+                this.handleLogArchiveKey(e);
+                e.stopImmediatePropagation();
+                return;
+            }
             if (e.repeat) return; // one press, one save / load / pin (see the Options listener)
             if (this.state.unlocked.saveFunction && (e.key === 's' || e.key === 'S')) this.saveGame();
             else if (this.state.unlocked.saveFunction && (e.key === 'l' || e.key === 'L')) this.loadGame();
             // Map Pins: [M] marks/cycles the current room's annotation (paused, looking at
             // the map). Gated on the tool so 'M' stays free before it's found.
             else if (this.state.unlocked.mapPinsTool && (e.key === 'm' || e.key === 'M')) this.cycleMapPin();
+            // 2-Bit's installed BATCH COMPILE Deck Viewer & Editor ([D]).
+            else if (this.state.unlocked.cardDeckUnlocked && (e.key === 'd' || e.key === 'D')) this.openDeckEditor();
+            // BL-029: Collected environmental Lore Logs viewer ([G]).
+            else if ((this.state.unlocked.logsFound || []).length > 0 && (e.key === 'g' || e.key === 'G')) {
+                this.logArchiveOpen = true;
+                this.logArchiveIndex = 0;
+                this.audio.playBeep();
+            }
         });
 
         // Boot file-select menu (New Game / Load across 3 files). Only live when the START
@@ -309,6 +355,10 @@ export class GameEngine {
         this.pendingUnfold = 0;    // blocks still folded under you after a bounce (extrude 1/move)
         this.deathCode = '';       // rolling last-5 keys pressed to "continue" on the death screen (spell CACHE)
         this._beaconTimer = 0;     // accumulates dt to pace Cadenza's proximity ping
+        this._verseBeaconTimer = 0; // accumulates dt to pace the Lost Verse's short-range shimmer
+        this._secretEchoMs = 0;    // Resonance Radar's room-entry echo when an unbroken hidden seam is here
+        this._mineTimer = 0;       // accumulates dt to pace Localhost's subterranean mine piston
+        this._mineBeat = 0;        // 0..3 lift-cage step on the Data Mine facade (§2.6 twin of playMineThud)
         this.stamps = [];          // Denny's lagged DENIED stamps (room-local; head contact kills)
         this._wardUsedThisRoom = false; // Scale Mods' free Glitch absorb, spent once per room
         this._tailPrev = null;    // the cell the TAIL occupied last move-tick (the Fall-Through's stamp target)
@@ -319,6 +369,7 @@ export class GameEngine {
         this.mapPins = {};         // Map-Pins annotations: 'x,y' room key -> pin shape index (persisted)
         this._ovr = null;          // THE GATE's rotating ring state in {5,-3} ({gap, t, len})
         this._gate3Blocks = null;  // the ring's live block cells (collision + render)
+        this._gate3Timer = 0;      // THE GATE's wall-clock accumulator (ms, gear-independent)
         this._shakeMs = 0;         // screen-shake remaining (impacts; reduce-motion-exempt)
         this._worldTimer = 0;      // ms accumulated toward the next ambient world step
         this._worldStep = 0;       // ambient world steps taken (drives drift cadence + shove cooldowns)
@@ -336,6 +387,14 @@ export class GameEngine {
         this._hydratia = null;      // her boot-screen glimpse state ({stage, catchable})
         this._wallsDeploy = null;   // timestamp of the 10-Data wall extrusion (null = settled)
         this._intakeRead = new Set(); // intake-building latch (also reset in resetBattleTransients)
+        this.cardUi = null;         // live BATCH COMPILE match state (gameState === 'CARDS')
+        this.deckEditorOpen = false; // Pause-Menu [D] Deck & Hardware Editor open flag
+        this._deckEdit = null;      // working draft inside the Deck Editor
+        this.logArchiveOpen = false; // Pause-Menu [G] Archived Logs reader open flag
+        this.logArchiveIndex = 0;
+        this._parlorReadyIdx = null; // 2nd-bump challenge latch for Commons citizens & Denny
+        this._intakeConfirmPending = false; // 2-Bit confirmation prompt latch on refugee intake
+        this._tailWake = [];        // recent vacated tail cells for towed Keys & unfitted Disks
 
         // Cadenza is sealed in a sector to the SOUTHEAST of Localhost. Her singing
         // carries as a sonar beacon (updateCadenzaBeacon) so the sector is findable.
@@ -368,8 +427,10 @@ export class GameEngine {
             datacache: (npc) => this.npcDataCache(npc),
             uimodule: (npc) => this.npcUiModule(npc),
             software: (npc) => this.npcSoftware(npc),
+            card: (npc) => this.npcCard(npc),
             key: (npc) => this.npcKey(npc),
-            lorefrag: (npc) => this.npcSign(npc),
+            lorefrag: (npc) => this.npcLoreFrag(npc),
+            shuntsocket: (npc) => this.npcSign(npc),
             denny2: (npc) => this.npcDenny2(npc),
             gate3: (npc) => this.npcGateScuffle(npc),
             gatefinal: (npc) => this.npcGateFinal(npc),
@@ -647,6 +708,51 @@ export class GameEngine {
         }
     }
 
+    // Faint harmonic echo from Cadenza's Lost Verse ({10,1}) once she has told you
+    // about her missing bar (cadenzaMet) and before you pick it up (!lostVerseFound).
+    // Short range (2.5 rooms) so you pick up the trail northeast of her hall.
+    lostVerseProximity() {
+        const u = this.state.unlocked;
+        if (!u.cadenzaMet || u.lostVerseFound) return 0;
+        const lv = this.worldManager.landmarks && this.worldManager.landmarks.lostverse;
+        if (!lv) return 0;
+        const dist = Math.hypot(this.worldManager.currentRoomX - lv.x, this.worldManager.currentRoomY - lv.y);
+        const range = 2.5;
+        if (dist > range) return 0;
+        return (range - dist) / range;
+    }
+
+    updateLostVerseBeacon(dt) {
+        const prox = this.lostVerseProximity();
+        if (prox <= 0) { this._verseBeaconTimer = 0; return; }
+        const interval = 2800 - prox * 1700; // ~2.8s at edge -> ~1.1s in {10,1}
+        this._verseBeaconTimer += dt;
+        if (this._verseBeaconTimer >= interval) {
+            this._verseBeaconTimer = 0;
+            this.audio.playCadenzaSong(0.2 + 0.45 * prox);
+        }
+    }
+
+    // Localhost's Data Mine pulse: once miners are working down the shaft, a rhythmic
+    // piston thud echoes up in [5,0] on Cadenza's 88 BPM grid (every 2 beats, tightening
+    // to 1 beat at full 5-miner Refinery) and steps the visible hoist cage on the facade.
+    // Silent until `refugeesMined > 0` (§2.5: no signal before its cause exists).
+    updateMinePulse(dt) {
+        const miners = this.state.unlocked.refugeesMined || 0;
+        if (miners <= 0 || this.worldManager.currentRoomX !== 5 || this.worldManager.currentRoomY !== 0) {
+            this._mineTimer = 0;
+            return;
+        }
+        const beats = miners >= 5 ? 1 : 2;
+        const interval = beats * (60000 / 88);
+        this._mineTimer = (this._mineTimer || 0) + dt;
+        if (this._mineTimer >= interval) {
+            this._mineTimer = 0;
+            this._mineBeat = ((this._mineBeat || 0) + 1) % 4;
+            this.audio.playMineThud(miners);
+        }
+    }
+
     // Pivot Override: a safe 180. Reversing a Snake normally drives the head into its
     // own neck; instead we REVERSE the body (the old tail becomes the head) and face
     // it away from the rest of the body, so you cleanly head back the way you came.
@@ -691,22 +797,27 @@ export class GameEngine {
         this.audio.playDoot();
     }
 
-    // Topology Scanner: dragging your body along a wall SWEEPS it for hidden weak
-    // points. When any draped segment passes over an un-revealed weak point, light it
-    // up for a duration that grows GEOMETRICALLY with how much of your body is against
-    // that wall — so a long snake lining the sweep up reveals doors for far longer
-    // (and a fresh detection pings). Only runs once you own the upgrade.
+    // Topology Scanner / Resonance Radar: sweeping along a wall reveals hidden weak
+    // points. Topology Scanner scrapes directly against the perimeter (reach = 0) and
+    // echoes the neighbouring sector's category; Resonance Radar widens the sweep band
+    // out to 2 cells from the wall-scrape lane (<= 2 blocks) so buzzing near walls
+    // pinpoints hidden seams without scraping lethal stone.
     detectScannerSweep() {
-        if (!this.state.upgrades.scanner || !this.state.unlocked.borders) return;
+        const hasScanner = !!this.state.upgrades.scanner;
+        const hasRadar = !!this.state.unlocked.resonanceRadar;
+        if ((!hasScanner && !hasRadar) || !this.state.unlocked.borders) return;
         const g = this.gridSize;
         const rx = this.worldManager.currentRoomX, ry = this.worldManager.currentRoomY;
         const body = this.snake.body;
+        const reach = hasRadar ? 2 * g : 0;
+        const onBoardY = s => s.y >= 0 && s.y < this.canvas.height;
+        const onBoardX = s => s.x >= 0 && s.x < this.canvas.width;
 
         const walls = [
-            { dir: 'left',  adj: s => s.x <= this.ringLeft,       cross: s => s.y },
-            { dir: 'right', adj: s => s.x >= this.ringRight - g,  cross: s => s.y },
-            { dir: 'up',    adj: s => s.y <= this.ringTop,        cross: s => s.x },
-            { dir: 'down',  adj: s => s.y >= this.ringBottom - g, cross: s => s.x },
+            { dir: 'left',  adj: s => s.x >= 0 && s.x <= this.ringLeft + reach && onBoardY(s),                       cross: s => s.y },
+            { dir: 'right', adj: s => s.x < this.canvas.width && s.x >= this.ringRight - g - reach && onBoardY(s),   cross: s => s.y },
+            { dir: 'up',    adj: s => s.y >= 0 && s.y <= this.ringTop + reach && onBoardX(s),                        cross: s => s.x },
+            { dir: 'down',  adj: s => s.y < this.canvas.height && s.y >= this.ringBottom - g - reach && onBoardX(s), cross: s => s.x },
         ];
 
         for (const wall of walls) {
@@ -726,13 +837,11 @@ export class GameEngine {
                 }
             }
 
-            // (b) The BEYOND read — the sweep verb works on EVERY wall, solid or not: a
-            // category-only echo of what the neighbouring sector holds (module / cache /
-            // lore / someone / landmark), so the Scanner is an exploration tool in all
-            // ~130 rooms, not a key for four doors. Never fires into the coil.
-            const nx = rx + (wall.dir === 'left' ? -1 : wall.dir === 'right' ? 1 : 0);
-            const ny = ry + (wall.dir === 'up' ? -1 : wall.dir === 'down' ? 1 : 0);
-            if (!this.worldManager.isCoilWall(rx, ry, wall.dir)) {
+            // (b) The BEYOND read — Topology Scanner's category-only echo of what the
+            // neighbouring sector holds (module / cache / lore / someone / landmark).
+            if (hasScanner && !this.worldManager.isCoilWall(rx, ry, wall.dir)) {
+                const nx = rx + (wall.dir === 'left' ? -1 : wall.dir === 'right' ? 1 : 0);
+                const ny = ry + (wall.dir === 'up' ? -1 : wall.dir === 'down' ? 1 : 0);
                 const kind = classifyRoomBeyond(nx, ny, this.worldManager, this.state.unlocked, this.carriedRefugee);
                 if (kind) this.worldManager.revealBeyond(rx, ry, wall.dir, kind, ms);
             }
@@ -874,16 +983,23 @@ export class GameEngine {
             this.state.unlocked.cadenzaFound = true;
         }
 
-        // QUANTCY'S COMPOUNDING — the vault grows per sector CROSSED (banking is paced by
-        // active play, not wall-clock). Yield accrues on principal+yield at 3%/sector
-        // (+0.5pp per freed refugee — the freed boost the light-side economy) and halts
-        // when yield matches principal: a full vault forces a withdrawal run.
+        // QUANTCY'S COMPOUNDING — the vault grows per DISTINCT sector charted during
+        // the active deposit (no doorway-pacing across one threshold). Yield accrues on
+        // principal+yield at 3%/new sector (+0.5pp per freed refugee — the freed boost
+        // the light-side economy) and halts when yield matches principal.
         {
             const uq = this.state.unlocked;
             if ((uq.quantcyPrincipal || 0) > 0 && (uq.quantcyYield || 0) < uq.quantcyPrincipal) {
-                const rate = 0.03 + 0.005 * (uq.refugeesFreed || 0);
-                uq.quantcyYield = Math.min(uq.quantcyPrincipal,
-                    (uq.quantcyYield || 0) + ((uq.quantcyPrincipal + (uq.quantcyYield || 0)) * rate));
+                if (!Array.isArray(uq.quantcySectors)) uq.quantcySectors = [];
+                const fromKey = `${fromX},${fromY}`;
+                const toKey = `${this.worldManager.currentRoomX},${this.worldManager.currentRoomY}`;
+                if (!uq.quantcySectors.includes(fromKey)) uq.quantcySectors.push(fromKey);
+                if (!uq.quantcySectors.includes(toKey)) {
+                    uq.quantcySectors.push(toKey);
+                    const rate = 0.03 + 0.005 * (uq.refugeesFreed || 0);
+                    uq.quantcyYield = Math.min(uq.quantcyPrincipal,
+                        (uq.quantcyYield || 0) + ((uq.quantcyPrincipal + (uq.quantcyYield || 0)) * rate));
+                }
             }
         }
 
@@ -902,7 +1018,21 @@ export class GameEngine {
 
         // The coil's proximity presentation resets with the room (recomputed next tick).
         this._coilNear = null;
+        this._parlorReadyIdx = null;
+        this._tailWake = [];
+        this._syncCabinetCoil(0);
         this.audio.setDuck(1);
+
+        // Resonance Radar: entering a room that holds an unbroken hidden Scanner door
+        // triggers a room-wide acoustic echo ("a secret seam is in here!") without
+        // spoiling which wall — buzz within 2 blocks of the walls to pinpoint it.
+        if (this.state.unlocked.resonanceRadar
+            && this.worldManager.hasUnbrokenScannerDoor(this.worldManager.currentRoomX, this.worldManager.currentRoomY)) {
+            this._secretEchoMs = 1800;
+            this.audio.playScannerPing();
+        } else {
+            this._secretEchoMs = 0;
+        }
 
         // First time the anomaly reaches a perimeter sector: the Architect files the
         // outer wall under GEOLOGY. Long fuse — no further explanation for acts.
@@ -993,10 +1123,21 @@ export class GameEngine {
     }
 
     // Wipe the cached copy of a scripted set-piece room when entering it unresolved, so
-    // it regenerates fresh (clean retries). Port 0 regenerates until the finale is done.
+    // it regenerates fresh (clean retries). Port 0 regenerates until the finale is done;
+    // Nibble's {11,-3} Glitch-Shunt puzzle resets until opened so it can never soft-lock.
     _maybeRegenerateScriptedRoom() {
         const rx = this.worldManager.currentRoomX, ry = this.worldManager.currentRoomY;
         const u = this.state.unlocked;
+        const rKey = `${rx},${ry}`;
+        if (rx === 11 && ry === -3 && !u.shuntStashOpened) {
+            delete this.worldManager.rooms[this.worldManager.getRoomKey(rx, ry)];
+            return;
+        }
+        if ((rKey === '6,-2' || rKey === '8,-3' || rKey === '9,2')
+            && !(u.shuntPuzzlesSolved || []).includes(rKey)) {
+            delete this.worldManager.rooms[this.worldManager.getRoomKey(rx, ry)];
+            return;
+        }
         if (rx !== 5) return;
         const stale =
             (ry === -2 && u.ascentArmed && !u.dennyRematchDone) ||
@@ -1070,6 +1211,7 @@ export class GameEngine {
         // under your own body).
         const pos = this.worldManager.roomGenerator.spawnValidApple(this.obstacles || [], this.glitches || [], this.npcs || [], this.snake.body);
         this.npcs.push(new NPC(pos.x, pos.y, this.gridSize, 'shop', [])); // 2-Bit, now a shopkeeper
+        this.audio.playMaterialize(); // his stall sets up and 127.0.0.1 loopback registers
 
         this.state.gameState = 'DIALOG';
         // ...and with the stall up, he points at the Redline disk lying by the sign: the
@@ -1552,6 +1694,7 @@ export class GameEngine {
                 this.audio.playBeep();
                 this.checkUnlocks();
                 grew = true;
+                if (mote.mine && this.maybeDropMineCard()) return true;
             }
         }
 
@@ -1583,9 +1726,18 @@ export class GameEngine {
                 if (this.state.upgrades.corruptHandler) {
                     const d = this.input.direction;
                     const px = g.x + d.x, py = g.y + d.y;
+                    // Shoving a Glitch onto Nibble's {11,-3} fault socket shorts the latch
+                    // and cracks open her reserve crate.
+                    const sock = this.npcs && this.npcs.find(n => n.id === 'shuntsocket' && n.x === px && n.y === py);
+                    if (sock) {
+                        this.glitches.splice(i, 1);
+                        this._triggerShuntSocket(sock);
+                        break;
+                    }
                     if (!this._moverBlocked(px, py)) {
                         g.x = px; g.y = py;
                         delete g._m; // a shoved Glitch re-seeds its drift from the new cell
+                        if (!g.puzzlePinned) delete g.pinned;
                         this.audio.playDenied(); // the shove — corruption bent, not bitten
                         break;
                     }
@@ -1660,6 +1812,7 @@ export class GameEngine {
             || this.state.gameState === 'DIALOG'
             || this.state.gameState === 'SHOP'
             || this.state.gameState === 'PAUSED'
+            || this.state.gameState === 'CARDS'
             || !!this.moduleLoad
             || !!this.gearInstall
             || !!(this.narrative && (this.narrative.isPrinting || this.narrative.awaitingRelease));
@@ -1682,6 +1835,10 @@ export class GameEngine {
 
         if (this.optionsOpen) return; // the Options overlay freezes the sim while open
 
+        if (this.state.gameState === 'CARDS') {
+            this.updateCardMatch(dt);
+            return;
+        }
         if (this.state.gameState === 'DIALOG' || this.state.gameState === 'SHOP' || this.state.gameState === 'PAUSED' || this.state.gameState === 'TRANSITION') return;
 
         // Cadenza's DA CAPO Encore runs its own constrained move-tick (no room-crossing, no
@@ -1708,8 +1865,12 @@ export class GameEngine {
         // Cadenza's homing beacon — time-based (dt), so its pulse is independent of
         // how fast you're actually slithering.
         this.updateCadenzaBeacon(dt);
+        this.updateLostVerseBeacon(dt);    // short-range harmonic shimmer near {10,1}
+        this.updateMinePulse(dt);          // subterranean mine thud + lift-cage beat in Localhost
+        if (this._secretEchoMs > 0) this._secretEchoMs = Math.max(0, this._secretEchoMs - dt);
         this.worldManager.tickReveals(dt); // fade out expiring Scanner reveals
         this.updateDenny2Chase(dt);        // the Fall-Through runs on his own clock
+        this.updateGate3Clock(dt);         // ...and so does Gate's Override ring (GATE3_TICK_MS)
         this.updateWorldMotion(dt);        // ...and so does the world (WORLD_STEP ms/cell)
         if (this.heur) this._heurTick(dt); // ...and so does Heur's scan-ping (HEUR_PING_MS)
         this.updateFinaleWalls(dt);        // ...and Gate's walls at Port 0 (FINALE_MARCH_MS)
@@ -1729,6 +1890,8 @@ export class GameEngine {
         }
     }
 
+    get MINE_DRIP_RATE() { return 0.04; } // Data per miner per move-tick (4x buff so the dark path genuinely tempts)
+
     // One move-tick's world + snake logic. Returns true if the tick ENDED the run/tick
     // hard (a death) so the caller can skip trailing per-tick work. Its internal returns
     // simply stop this tick (the sim resumes next frame).
@@ -1739,7 +1902,7 @@ export class GameEngine {
         {
             const um = this.state.unlocked;
             if ((um.refugeesMined || 0) > 0) {
-                const rate = 0.01 * um.refugeesMined * (um.refugeesMined >= 5 ? 1.5 : 1);
+                const rate = this.MINE_DRIP_RATE * um.refugeesMined * (um.refugeesMined >= 5 ? 1.5 : 1);
                 const cap = 20 * (um.refugeesMined >= 2 ? 2 : 1);
                 um.mineStockpile = Math.min(cap, (um.mineStockpile || 0) + rate);
             }
@@ -1751,7 +1914,8 @@ export class GameEngine {
         // wall-clock (see update()), not on your move-tick — going faster must not make
         // the world faster.
         this.updateDenny2();        // the Fall-Through — lagged DENIED stamps on your trail
-        this.updateGate3();         // the Override — one permission rewrite at a time
+        // NOTE: Gate's Override ring ({5,-3}) now runs on updateGate3Clock(dt) in update()
+        // so shifting into Gear 3 doesn't accelerate the ring against your breach run.
         this.updateGateFinal();     // Port 0 — Denny's sweep and Gate's shadow (the walls keep their own clock)
 
         // A committed FRESH turn releases the text hold (the facing-axis taps release it
@@ -1996,7 +2160,60 @@ export class GameEngine {
     // extrudes one stored block (keep the tail) instead of the usual shrink.
     shrinkOrUnfold() {
         if (this.pendingUnfold > 0) { this.pendingUnfold--; return; }
-        this.snake.shrink(this.riderCount);
+        const oldTail = this.snake.body[this.snake.body.length - 1];
+        if (this.snake.shrink(this.riderCount) && oldTail) {
+            if (!Array.isArray(this._tailWake)) this._tailWake = [];
+            this._tailWake.unshift({ x: oldTail.x, y: oldTail.y });
+            if (this._tailWake.length > 16) this._tailWake.length = 16;
+        }
+    }
+
+    // BL-026: Keys and unfitted Install Disks physically trail right behind the end of
+    // your tail along your wake until spent on a locked door or fitted by 2-Bit (mass-neutral).
+    getTowedCargoRenderState() {
+        if (!this.snake || !this.snake.body || !this.snake.body.length) return [];
+        const u = this.state.unlocked;
+        const cargo = [];
+        const keys = Math.max(0, u.keys || 0);
+        for (let i = 0; i < keys; i++) cargo.push({ kind: 'key' });
+        for (const id of (u.softwareFound || [])) {
+            if (SOFTWARE[id] && !this.softwareInstalled(id)) cargo.push({ kind: 'software', id });
+        }
+        if (!cargo.length) return [];
+
+        const g = this.gridSize;
+        const bodySet = new Set(this.snake.body.map(s => `${s.x},${s.y}`));
+        const wakeCells = (this._tailWake || []).filter(w => !bodySet.has(`${w.x},${w.y}`));
+        const used = new Set(bodySet);
+        const tail = this.snake.body[this.snake.body.length - 1];
+        const prev = this.snake.body.length >= 2 ? this.snake.body[this.snake.body.length - 2] : null;
+        const trailDx = prev ? Math.sign(tail.x - prev.x) * g : (this.input.direction.x ? -this.input.direction.x : 0);
+        const trailDy = prev ? Math.sign(tail.y - prev.y) * g : (this.input.direction.y ? -this.input.direction.y : g);
+        const loX = u.borders ? this.ringLeft : 0;
+        const hiX = (u.borders ? this.ringRight : this.canvas.width) - g;
+        const loY = u.borders ? this.ringTop : 0;
+        const hiY = (u.borders ? this.ringBottom : this.canvas.height) - g;
+
+        const out = [];
+        let wakeIdx = 0;
+        let lastX = tail.x, lastY = tail.y;
+        for (let i = 0; i < cargo.length; i++) {
+            let picked = null;
+            while (wakeIdx < wakeCells.length) {
+                const cand = wakeCells[wakeIdx++];
+                const k = `${cand.x},${cand.y}`;
+                if (!used.has(k)) { picked = cand; break; }
+            }
+            if (!picked) {
+                const fx = Math.max(loX, Math.min(hiX, lastX + (trailDx || 0)));
+                const fy = Math.max(loY, Math.min(hiY, lastY + (trailDx ? 0 : (trailDy || g))));
+                picked = { x: fx, y: fy };
+            }
+            used.add(`${picked.x},${picked.y}`);
+            lastX = picked.x; lastY = picked.y;
+            out.push({ kind: cargo[i].kind, x: picked.x, y: picked.y });
+        }
+        return out;
     }
 
     // Spawn a short-lived burst of particles from each shed segment's cell.
@@ -2114,10 +2331,24 @@ export class GameEngine {
     // How close is the head to the coil, in the current room? Sets the audio duck (the
     // world holds its breath) and the Renderer's deaf-legible twin (the room dims toward
     // the wall + a proximity readout). Runs once per grid step; the Hub is exempt.
+    _syncCabinetCoil(prox) {
+        if (typeof document === 'undefined') return;
+        const cab = document.getElementById('cabinet');
+        if (!cab) return;
+        const p = Math.max(0, Math.min(1, prox || 0));
+        if (p > 0.02) {
+            cab.style.setProperty('--coil-prox', p.toFixed(3));
+            cab.classList.add('coil-near');
+        } else {
+            cab.style.setProperty('--coil-prox', '0');
+            cab.classList.remove('coil-near');
+        }
+    }
+
     updateCoilProximity() {
         const rx = this.worldManager.currentRoomX, ry = this.worldManager.currentRoomY;
         if (rx === 0 && ry === 0) {
-            if (this._coilNear) { this._coilNear = null; this.audio.setDuck(1); }
+            if (this._coilNear) { this._coilNear = null; this._syncCabinetCoil(0); this.audio.setDuck(1); }
             return;
         }
         const g = this.gridSize, W = this.canvas.width, H = this.canvas.height;
@@ -2138,10 +2369,11 @@ export class GameEngine {
             if (p > best) best = p;
         }
         if (!dirs.length) {
-            if (this._coilNear) { this._coilNear = null; this.audio.setDuck(1); }
+            if (this._coilNear) { this._coilNear = null; this._syncCabinetCoil(0); this.audio.setDuck(1); }
             return;
         }
         this._coilNear = { proximity: best, dirs };
+        this._syncCabinetCoil(best);
         this.audio.setDuck(1 - 0.95 * best); // near-silence pressed against the sleeper
     }
 
@@ -2261,6 +2493,7 @@ export class GameEngine {
             // Every world step — the drift menaces on its own clock, never on yours.
             for (let i = 0; i < this.glitches.length; i++) {
                 const gl = this.glitches[i];
+                if (gl.pinned) continue; // captive puzzle Glitch holds its approach line until shoved
                 if (!gl._m) gl._m = this._glitchMotionFor(i, rx, ry);
                 const m = gl._m;
                 const nx = gl.x + m.dx * g, ny = gl.y + m.dy * g;
@@ -2318,9 +2551,10 @@ export class GameEngine {
         // contact with an obstacle is `die('obstacle')` on your next move-tick, so letting
         // furniture reach the head would be an unavoidable death rather than a shove.
         // Against your FLANK it just shunts you — it costs a segment and holds position.
-        if (this.obstacles && this.obstacles.length && this._worldStep % 4 === 0) {
-            const idx = Math.floor(this._worldStep / 4) % this.obstacles.length;
-            const o = this.obstacles[idx];
+        const driftable = (this.obstacles || []).filter(ob => !ob.puzzleWall);
+        if (driftable.length && this._worldStep % 4 === 0) {
+            const idx = Math.floor(this._worldStep / 4) % driftable.length;
+            const o = driftable[idx];
             const h = ((o.x * 31 + o.y * 17 + rx * 7 + ry * 3) >>> 0);
             const dirs = [[g, 0], [-g, 0], [0, g], [0, -g]];
             const [dx, dy] = dirs[h % 4];
@@ -2465,7 +2699,36 @@ export class GameEngine {
             if (SOFTWARE[id] && !this.softwareInstalled(id)) modules.push(`${SOFTWARE[id].name} (disk)`);
         }
         if ((u.keys || 0) > 0) modules.push(`Key x${u.keys}`);
+        if (!u.cardDeckUnlocked && Array.isArray(u.wildsCardsFound) && u.wildsCardsFound.length > 0) {
+            modules.push(`Program Slip x${u.wildsCardsFound.length}`);
+        }
         return { upgrades, modules };
+    }
+
+    handleLogArchiveKey(e) {
+        if (!this.logArchiveOpen) return;
+        if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
+        if (!e.repeat && (e.key === 'g' || e.key === 'G')) {
+            this.logArchiveOpen = false;
+            this.audio.playDoot();
+            return;
+        }
+        const entries = this._buildLogArchiveEntries();
+        if (!entries.length) return;
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+            this.logArchiveIndex = (this.logArchiveIndex - 1 + entries.length) % entries.length;
+            this.audio.playBeep();
+        } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+            this.logArchiveIndex = (this.logArchiveIndex + 1) % entries.length;
+            this.audio.playBeep();
+        }
+    }
+
+    _buildLogArchiveEntries() {
+        const found = this.state.unlocked.logsFound || [];
+        return found
+            .filter(k => ARCHIVE_LOGS[k])
+            .map(k => ({ key: k, title: ARCHIVE_LOGS[k].title, lines: ARCHIVE_LOGS[k].lines }));
     }
 
     // The durable-upgrade count, shared by the file-select summary and Hydratia's
@@ -2496,6 +2759,7 @@ export class GameEngine {
         this._stampStun = 0;
         this._ovr = null;           // Gate's ring state (incl. its entry hold)
         this._gate3Blocks = null;   // ...and the ring's live block cells
+        this._gate3Timer = 0;       // ...and its wall-clock accumulator
         this._finale = null;        // Port 0's advancing walls (clean retry by contract)
         this.heur = null;           // the decontamination fight
         this._coilNear = null;      // the coil's held breath
@@ -2507,7 +2771,38 @@ export class GameEngine {
         this._textHold = false;     // the post-text hold (input.reset covers the rest)
         this.gearInstall = null;    // 2-Bit's gearbox beat must never outlive its scene
         this._intakeRead = new Set(); // the intake buildings' one-read-per-contact latch
+        this._mineTimer = 0;
+        this._verseBeaconTimer = 0;
+        this._secretEchoMs = 0;
+        this.cardUi = null;
+        this.deckEditorOpen = false;
+        this._deckEdit = null;
+        this.logArchiveOpen = false;
+        this._parlorReadyIdx = null;
+        this._intakeConfirmPending = false;
+        this._tailWake = [];
+        this._syncCabinetCoil(0);
         this.audio.setDuck(1);
+    }
+
+    // Where a fresh life wakes up (shared by die() and applySave()):
+    //   1. Cold Storage {5,-4} once Cache commits your ROM checkpoint (checkpointOpen)
+    //   2. Localhost [5,0] once 2-Bit registers your header to 127.0.0.1 (biteDroppedOff)
+    //   3. Quarantine {0,0} before you reach town
+    // Both {5,-4} and [5,0] have a fixture at exact room centre (Cache; the welcome sign),
+    // so both offset spawnY three cells south onto clear floor.
+    respawnDestination() {
+        const g = this.gridSize;
+        const cx = Math.floor(this.canvas.width / 2 / g) * g;
+        const cy = Math.floor(this.canvas.height / 2 / g) * g;
+        const southY = Math.min(cy + 3 * g, Math.max(g, this.canvas.height - 2 * g));
+        if (this.state.unlocked.checkpointOpen) {
+            return { x: 5, y: -4, spawnX: cx, spawnY: southY, label: 'COLD STORAGE [5,-4]' };
+        }
+        if (this.state.unlocked.biteDroppedOff) {
+            return { x: 5, y: 0, spawnX: cx, spawnY: southY, label: 'LOCALHOST [5,0]' };
+        }
+        return { x: 0, y: 0, spawnX: cx, spawnY: cy, label: 'QUARANTINE [0,0]' };
     }
 
     // `opts.steppedOn`: the head has ALREADY MOVED onto the thing that killed it (a
@@ -2521,7 +2816,7 @@ export class GameEngine {
         if (cause === 'border') cause = 'wall';
         // NEW DEATH MODEL. With the Crumple Buffer upgrade you survive a hit (shed + fold
         // + bounce) instead of dying — but you need mass to shed. No buffer, or nothing
-        // left to shed -> back to the beginning (full reset to the Hub).
+        // left to shed -> back to your registered loopback/checkpoint.
         //
         // "Mass" is the LOGICAL body: what is on the board plus what is still folded
         // from the last bounce. This used to ask the physical body alone, which is one
@@ -2540,15 +2835,11 @@ export class GameEngine {
         // serialize() cannot contain score, so this saves PROGRESS, never carried Data.
         if (this.state.unlocked.autosaveDeath) this.autoCommit();
 
-        const cx = Math.floor(this.canvas.width / 2 / this.gridSize) * this.gridSize;
-        const cy = Math.floor(this.canvas.height / 2 / this.gridSize) * this.gridSize;
-
-        // THE CHECKPOINT RESPAWN: once Cache has committed you (checkpointOpen), death
-        // returns you to Cold Storage {5,-4} — not the Hub — and her one-way door
-        // re-opens (the whole reason the Save gate exists). Seated a few cells south
-        // of centre so you never re-materialize on top of the archivist.
+        // Respawn destination: Quarantine {0,0} -> Localhost [5,0] (127.0.0.1 loopback,
+        // once 2-Bit sets up shop) -> Cold Storage {5,-4} (once Cache commits you to ROM).
+        const dest = this.respawnDestination();
         const toCheckpoint = !!this.state.unlocked.checkpointOpen;
-        const spawnY = toCheckpoint ? Math.min(cy + 3 * this.gridSize, this.canvas.height - this.gridSize) : cy;
+        const cx = dest.spawnX, spawnY = dest.spawnY;
 
         this.audio.playDeath(); // ONE death cue for every cause (border/self/obstacle/glitch)
         this.state.gameState = 'DEAD';
@@ -2598,8 +2889,8 @@ export class GameEngine {
             u2.dennyMapDropped = false;
         }
 
-        this.worldManager.currentRoomX = toCheckpoint ? 5 : 0;
-        this.worldManager.currentRoomY = toCheckpoint ? -4 : 0;
+        this.worldManager.currentRoomX = dest.x;
+        this.worldManager.currentRoomY = dest.y;
         this._markVisited();
 
         const room = this.worldManager.getOrCreateRoom(this.state.unlocked);
@@ -2743,6 +3034,8 @@ export class GameEngine {
         this.state.gearInstall = this.gearInstall; // 2-Bit fitting the gearbox
         this.state.biteIndex = this.biteIndex; // which segment wears 2-Bit's face
         this.state.refugeeIndex = this.refugeeIndex; // which segment wears the refugee's
+        this.state.towedCargo = this.getTowedCargoRenderState(); // BL-026: Keys & unfitted Disks trailing tail
+        this.state.textHold = !!(this._textHold && this.state.gameState === 'PLAYING' && !this.optionsOpen && !(this.narrative && (this.narrative.isPrinting || this.narrative.awaitingRelease)));
         this.state.bursts = this.bursts;       // shed-segment particles for the Renderer
         this.state.dataMotes = this.dataMotes; // Cache's spare-data pile in the Hub
         this.state.deathCode = this.deathCode; // the CACHE puzzle buffer, shown on the death screen
@@ -2808,8 +3101,19 @@ export class GameEngine {
         this.state.carriedRefugee = this.carriedRefugee; // passenger readout (HUD)
         this.state.deathReceipt = this.state.gameState === 'DEAD' ? this._deathReceipt : null;
         this.state.deathGraceMs = this._deathGraceMs; // the prompt waits until a key would be honoured
-        // The Pause-Menu inventory (Zelda-style: what you own, by name).
+        // The Pause-Menu inventory (Zelda-style: what you own, by name) + active loopback.
         this.state.inventory = this.state.gameState === 'PAUSED' ? this._buildInventory() : null;
+        this.state.respawnLabel = this.state.gameState === 'PAUSED' ? this.respawnDestination().label : null;
+        this.state.deckSummary = (this.state.gameState === 'PAUSED' && this.state.unlocked.cardDeckUnlocked) ? this.deckSummaryTag() : null;
+        this.state.deckEditor = (this.state.gameState === 'PAUSED' && this.deckEditorOpen) ? this.getDeckEditorRenderState() : null;
+        const totalLogs = Object.keys(ARCHIVE_LOGS).length;
+        const foundEntries = this.state.gameState === 'PAUSED' ? this._buildLogArchiveEntries() : [];
+        this.state.logArchiveCount = this.state.gameState === 'PAUSED' ? { found: foundEntries.length, total: totalLogs } : null;
+        this.state.logArchive = (this.state.gameState === 'PAUSED' && this.logArchiveOpen)
+            ? { entries: foundEntries, total: totalLogs, index: this.logArchiveIndex }
+            : null;
+        this.state.cardMatch = this.state.gameState === 'CARDS' ? this.getCardMatchRenderState() : null;
+        this.state.mineBeat = this._mineBeat || 0; // visual twin of Localhost's mine piston pulse
         this.state.reduceMotion = this.settings.reduceMotion; // Renderer dampens pulses/blinks
         this.state.options = this.optionsOpen ? { index: this.optionsIndex, settings: this.settings } : null;
         this.state.encore = (this.state.gameState === 'ENCORE' && this.encore) ? this.getEncoreRenderState() : null;
@@ -2836,6 +3140,14 @@ export class GameEngine {
             dx: Math.sign(this.cadenzaRoom.x - this.worldManager.currentRoomX),
             dy: Math.sign(this.cadenzaRoom.y - this.worldManager.currentRoomY),
         } : null;
+        const lvp = this.lostVerseProximity();
+        const lvRoom = this.worldManager.landmarks && this.worldManager.landmarks.lostverse;
+        this.state.verseBeacon = (lvp > 0 && lvRoom) ? {
+            proximity: lvp,
+            dx: Math.sign(lvRoom.x - this.worldManager.currentRoomX),
+            dy: Math.sign(lvRoom.y - this.worldManager.currentRoomY),
+        } : null;
+        this.state.secretEchoMs = this._secretEchoMs || 0;
         this.renderer.draw(this.state, this.snake, this.apple, this.npcs, this.glitches, this.worldManager, this.obstacles);
     }
     
@@ -2880,3 +3192,4 @@ export class GameEngine {
 Object.defineProperties(GameEngine.prototype, Object.getOwnPropertyDescriptors(EncounterMethods));
 Object.defineProperties(GameEngine.prototype, Object.getOwnPropertyDescriptors(BootMethods));
 Object.defineProperties(GameEngine.prototype, Object.getOwnPropertyDescriptors(NpcMethods));
+Object.defineProperties(GameEngine.prototype, Object.getOwnPropertyDescriptors(CardMethods));

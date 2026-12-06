@@ -8,6 +8,9 @@ export class AudioEngine {
         // default. Settable at runtime via setVolume() — the hook for the a11y
         // volume/mute control. 0 = muted, 1 = full.
         this.masterVolume = 0.4;
+        this._stemMode = 0;       // Cadenza Soundboard: 0=unlocked, 1=bass solo, 2=3-stem master, 3=muted
+        this._timbre = 'studio';  // 'studio' | 'velvet' | 'brass'
+        this._mixScale = 1.0;     // accompaniment gain multiplier
     }
 
     // Adjust overall loudness (a11y). Safe to call before init(); it takes effect on
@@ -390,6 +393,41 @@ export class AudioEngine {
         thud.start(now); thud.stop(now + 0.25);
     }
 
+    // Diegetic: subterranean piston thud from Localhost's Data Mine once miners are
+    // working down the shaft. Muffled low-end drop + metallic hoist click, tempo-locked
+    // by the caller to Cadenza's 88 BPM and paired visually with the lift cage (§2.6).
+    playMineThud(miners = 1) {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        const m = Math.max(1, Math.min(5, miners));
+        const level = 0.05 + 0.01 * m;
+
+        const osc = this.ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(76 + m * 3, now);
+        osc.frequency.exponentialRampToValueAtTime(34, now + 0.16);
+        const og = this.ctx.createGain();
+        og.gain.setValueAtTime(0.0001, now);
+        og.gain.exponentialRampToValueAtTime(level, now + 0.012);
+        og.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+
+        const clank = this.ctx.createBufferSource();
+        clank.buffer = this._noiseBuffer();
+        const cf = this.ctx.createBiquadFilter();
+        cf.type = 'bandpass';
+        cf.frequency.setValueAtTime(240, now);
+        cf.Q.setValueAtTime(4, now);
+        const cg = this.ctx.createGain();
+        cg.gain.setValueAtTime(0.0001, now);
+        cg.gain.exponentialRampToValueAtTime(level * 0.45, now + 0.006);
+        cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+
+        osc.connect(og); og.connect(this.master);
+        clank.connect(cf); cf.connect(cg); cg.connect(this.master);
+        osc.start(now); osc.stop(now + 0.19);
+        clank.start(now); clank.stop(now + 0.07);
+    }
+
     // Diegetic: Cadenza's distant singing bleeding through the sealed sectors — a
     // soft, pretty two-note vocal motif with a singer's vibrato. Unlike every harsh
     // system voice, this one is MUSICAL on purpose: she's a person, not a process.
@@ -519,6 +557,30 @@ export class AudioEngine {
     startMusicLayer1() { this.setMusicLayer(Math.max(1, this._musicLayer || 0)); }
     stopMusicLayer() { this.stopMusic(); }
 
+    // Cadenza Studio 07 Soundboard controls (BL-030 — safe before init).
+    setMusicStemMode(mode = 0) {
+        this._stemMode = mode;
+        if (this._stemMode === 3) return;
+        if (this.initialized && !this._music && ((this._musicLayer || 0) > 0 || mode === 2)) {
+            this._startMusic();
+        }
+    }
+    setMusicTimbre(mode = 'studio') {
+        this._timbre = (mode === 'velvet' || mode === 'brass') ? mode : 'studio';
+    }
+    setMusicMix(scale = 1.0) {
+        this._mixScale = Math.max(0.1, Math.min(2.0, Number(scale) || 1.0));
+    }
+
+    _channelAudible(layer) {
+        const base = this._musicLayer || 0;
+        if (base <= 0) return false;
+        if (this._stemMode === 3) return false;             // Groove Muted (standby)
+        if (this._stemMode === 1) return layer === 1;       // Bassline Stem Solo
+        if (this._stemMode === 2) return layer <= 3;        // Studio 3-Stem Master
+        return layer <= base;                               // Standard unlocked layers
+    }
+
     _startMusic() {
         if (!this.initialized || this._music) return;
         const spb = 60 / BPM;
@@ -540,7 +602,7 @@ export class AudioEngine {
                     const t0 = absOf(c);
                     // Skip events already in the past (e.g. after a backgrounded tab throttled the
                     // timer) — resync to the next future beat instead of dumping the whole backlog.
-                    if (t0 >= now - 0.02 && c.synth.layer <= (this._musicLayer || 0)) {
+                    if (t0 >= now - 0.02 && this._channelAudible(c.synth.layer)) {
                         this._playThemeNote(c.synth, t0, c.events[c.idx].dur, c.events[c.idx].note, m);
                     }
                     c.idx++;
@@ -576,8 +638,15 @@ export class AudioEngine {
     _playThemeNote(synth, t0, dur, note, m) {
         if (synth.type === 'noise') { this._percNote(note, t0, m); return; }
         const osc = this.ctx.createOscillator();
-        if (synth.type === 'pulse') osc.setPeriodicWave(this._pulseWave(synth.duty));
-        else osc.type = 'triangle';
+        if (this._timbre === 'velvet') {
+            osc.type = synth.layer === 1 ? 'sine' : 'triangle';
+        } else if (this._timbre === 'brass') {
+            osc.type = synth.layer === 1 ? 'sawtooth' : 'square';
+        } else if (synth.type === 'pulse') {
+            osc.setPeriodicWave(this._pulseWave(synth.duty));
+        } else {
+            osc.type = 'triangle';
+        }
         const f = noteFreq(note);
         osc.frequency.setValueAtTime(f, t0);
         const e = synth.env || {};
@@ -586,7 +655,8 @@ export class AudioEngine {
         // Keep A+D+R within the note so the gain automation stays strictly in time order for
         // ANY duration (a very short note just compresses the envelope) — no out-of-order jumps.
         if (a + d + r > dur) { const k = dur / (a + d + r + 1e-6); a *= k; d *= k; r *= k; }
-        const peak = Math.max(0.0001, synth.vol), sus = Math.max(0.0001, peak * s);
+        const mix = this._mixScale ?? 1.0;
+        const peak = Math.max(0.0001, synth.vol * mix), sus = Math.max(0.0001, peak * s);
         const tD = t0 + a + d, tR = t0 + dur - r;
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0001, t0);
@@ -610,13 +680,14 @@ export class AudioEngine {
     _percNote(hit, t0, m) {
         const isK = hit === 'k';
         const len = isK ? 0.11 : 0.03;
+        const mix = this._mixScale ?? 1.0;
         if (isK) {
             const osc = this.ctx.createOscillator();
             osc.type = 'triangle';
             osc.frequency.setValueAtTime(120, t0);
             osc.frequency.exponentialRampToValueAtTime(45, t0 + len);
             const g = this.ctx.createGain();
-            g.gain.setValueAtTime(0.12, t0);
+            g.gain.setValueAtTime(Math.max(0.0001, 0.12 * mix), t0);
             g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
             osc.connect(g); g.connect(this.master);
             osc.start(t0); osc.stop(t0 + len + 0.02);
@@ -627,7 +698,7 @@ export class AudioEngine {
             const hp = this.ctx.createBiquadFilter();
             hp.type = 'highpass'; hp.frequency.setValueAtTime(6000, t0);
             const g = this.ctx.createGain();
-            g.gain.setValueAtTime(0.05, t0);
+            g.gain.setValueAtTime(Math.max(0.0001, 0.05 * mix), t0);
             g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
             src.connect(hp); hp.connect(g); g.connect(this.master);
             src.start(t0); src.stop(t0 + len + 0.02);

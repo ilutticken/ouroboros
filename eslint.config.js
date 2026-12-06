@@ -53,7 +53,7 @@ export default [
     {
         // audio-demos/ is an offline authoring tool, not shipped code: it runs under Node
         // to render candidate music loops to WAV, and printing what it wrote is its job.
-        files: ['audio-demos/**/*.js'],
+        files: ['audio-demos/**/*.js', 'scripts/**/*.js'],
         languageOptions: {
             globals: { ...globals.node },
         },

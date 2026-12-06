@@ -87,26 +87,28 @@ describe('BL-009 / BL-010: Heur', () => {
         expect(game._heurInterceptHere(0, -1)).toBe(false);
     });
 
-    it('BL-010 A: the database is 4x4 blocks — Heur\'s included — with a lane between each', () => {
+    it('BL-010 A / BL-022: the database uses 3x3 blocks in two rows (back row + front shield in front of Heur)', () => {
         const game = bay();
         game.startHeurFight('up');
         const S = game.HEUR_BLOCK, b = game.heur.bricks;
-        expect(S).toBe(4);
-        expect(b.length).toBe(7);                                 // 3 + Heur + 3 across the 50-cell bay
+        expect(S).toBe(3);
         expect(b.every(x => x.w === S && x.h === S)).toBe(true);
         const heur = b.filter(x => x.heur);
         expect(heur.length).toBe(1);
         expect(heur[0].hp).toBe(game.HEUR_SEALS);
-        expect(heur[0].c + S / 2).toBe(25);                       // dead centre
-        const xs = b.map(x => x.c).sort((p, q) => p - q);
-        for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBe(S + game.HEUR_GAP);
+        const backRow = b.filter(x => !x.shield);
+        const frontRow = b.filter(x => x.shield);
+        expect(backRow.length).toBeGreaterThanOrEqual(7);
+        expect(frontRow.length).toBeGreaterThanOrEqual(3);
+        // Front shield block sits directly south (in front) of Heur!
+        expect(frontRow.some(x => x.c === heur[0].c && x.r === heur[0].r + S + game.HEUR_GAP)).toBe(true);
 
         // The whole footprint is the block: the ping breaks it off any cell...
         const blk = b.find(x => !x.heur);
-        expect(game._heurClassify(blk.c + 3, blk.r + 3).brick).toBe(blk);
+        expect(game._heurClassify(blk.c + 2, blk.r + 2).brick).toBe(blk);
         expect(game._heurClassify(blk.c + S, blk.r)).toBeNull();  // ...and the lane beside it is open
         // ...and the head dies on any cell of it.
-        game.snake.body = [{ x: (blk.c + 2) * 20, y: (blk.r + 1) * 20 }];
+        game.snake.body = [{ x: (blk.c + 1) * 20, y: (blk.r + 1) * 20 }];
         expect(game._heurCollide()).toBe(true);
         expect(game.state.gameState).toBe('DEAD');
     });
@@ -138,13 +140,13 @@ describe('BL-009 / BL-010: Heur', () => {
         expect(badGeometry(ctx.__ops)).toEqual([]);
     });
 
-    it('BL-010 C: a scan that reaches the far wall writes a block — and says so', () => {
+    it('BL-010 C / BL-022: letting the ping hit the wall OPPOSITE Heur (goal wall) writes a block — and says so', () => {
         const game = bay();
         const said = vi.spyOn(game.narrative, 'printMessage');
         game.startHeurFight('up');
         const h = game.heur;
-        // The real ping, through the gap at the band's west end and into the north wall.
-        Object.assign(h.ping, { c: 3, r: 1, sc: -1, sr: -1, k: 0, phase: 0 });
+        // Letting the ping slip past you into the south (goal) wall triggers Deletion Protocol!
+        Object.assign(h.ping, { c: 3, r: h.rows - 2, sc: -1, sr: 1, k: 0, phase: 0 });
         game._heurPingStep();
         game._heurPingStep();
         const written = h.bricks.filter(b => b.written);
@@ -156,12 +158,12 @@ describe('BL-009 / BL-010: Heur', () => {
 
         // A second one is not announced in the terminal again (that would freeze every volley).
         h.writeCool = 0;
-        game._heurApplyHit({ wall: true, side: 'up' });
+        game._heurApplyHit({ wall: true, side: 'down' });
         expect(h.bricks.filter(b => b.written).length).toBe(2);
         expect(said.mock.calls.filter(c => c[0] === HEUR.deletion).length).toBe(1);
-        // The near and side walls write nothing.
+        // The far (behind Heur) and side walls write nothing.
         h.writeCool = 0;
-        for (const side of ['down', 'left', 'right']) game._heurApplyHit({ wall: true, side });
+        for (const side of ['up', 'left', 'right']) game._heurApplyHit({ wall: true, side });
         expect(h.bricks.filter(b => b.written).length).toBe(2);
     });
 
@@ -170,7 +172,7 @@ describe('BL-009 / BL-010: Heur', () => {
         game.startHeurFight('up');
         const h = game.heur;
         game._heurPingStep = () => false;                         // hold the ping still: this is about the block
-        game._heurApplyHit({ wall: true, side: 'up' });
+        game._heurApplyHit({ wall: true, side: 'down' });
         const w = h.bricks.find(b => b.written);
         expect(w.forming).toBe(game.HEUR_FORM_STEPS);
         expect(game._heurClassify(w.c, w.r)).toBeNull();          // the ping passes through it
@@ -193,7 +195,7 @@ describe('BL-009 / BL-010: Heur', () => {
         for (let n = 0; n < 150; n++) {
             h.bricks = h.bricks.filter(b => !b.written || Math.random() < 0.7);
             h.writeCool = 0;
-            game._heurApplyHit({ wall: true, side: 'up' });
+            game._heurApplyHit({ wall: true, side: 'down' });
         }
         const written = h.bricks.filter(b => b.written);
         expect(written.length).toBeGreaterThan(0);
