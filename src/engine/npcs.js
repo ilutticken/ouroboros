@@ -688,8 +688,11 @@ export const NpcMethods = {
     // head has actually left the structure (cleared in the move-tick). A delivery
     // always goes through regardless of the latch — the latch guards words, not verbs.
     npcCommons(npc) {
+        if (this.carriedRefugee) {
+            if (this._intakeCancelHold && this._intakeCancelHold.has(npc.id)) return;
+            return this._promptRefugeeIntake(false);
+        }
         if (this._intakeRead.has(npc.id)) return; // still touching — one object, one read
-        if (this.carriedRefugee) return this._promptRefugeeIntake(false);
         this._intakeRead.add(npc.id);
         this.state.gameState = 'DIALOG';
         this.dialogManager.start(npc.dialog, () => { this.state.gameState = 'PLAYING'; });
@@ -698,8 +701,11 @@ export const NpcMethods = {
     get MINE_INTAKE_PAYOUT() { return 8; }, // immediate Data advance spilled to the hopper per miner assigned
 
     npcMinegate(npc) {
+        if (this.carriedRefugee) {
+            if (this._intakeCancelHold && this._intakeCancelHold.has(npc.id)) return;
+            return this._promptRefugeeIntake(true);
+        }
         if (this._intakeRead.has(npc.id)) return;
-        if (this.carriedRefugee) return this._promptRefugeeIntake(true);
         this._intakeRead.add(npc.id);
         this.state.gameState = 'DIALOG';
         // The gate reads out the operation: miners, stockpile, active industrial perks.
@@ -719,7 +725,9 @@ export const NpcMethods = {
     // BL-024: Confirm refugee drop-off with 2-Bit before committing to Commons or Mines
     // (with escalating anxiety across the 5 Mine deliveries). SPACE confirms; N / ESC steps back.
     _promptRefugeeIntake(mined) {
-        this._intakeRead.add(mined ? 'minegate' : 'commons');
+        const bldg = mined ? 'minegate' : 'commons';
+        this._intakeRead.add(bldg);
+        this._intakeConfirmBuilding = bldg;
         this._intakeConfirmPending = true;
         this.state.gameState = 'DIALOG';
         const u = this.state.unlocked;
@@ -740,6 +748,9 @@ export const NpcMethods = {
     cancelIntakeConfirm() {
         if (!this._intakeConfirmPending) return;
         this._intakeConfirmPending = false;
+        if (!this._intakeCancelHold) this._intakeCancelHold = new Set();
+        if (this._intakeConfirmBuilding) this._intakeCancelHold.add(this._intakeConfirmBuilding);
+        this._intakeConfirmBuilding = null;
         this.dialogManager.currentDialog = null;
         this.dialogManager.onComplete = null;
         if (this.dialogManager.container) this.dialogManager.container.classList.add('hidden');

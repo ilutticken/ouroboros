@@ -922,10 +922,11 @@ describe('The emptied Localhost + the refugee economy', () => {
         game.growSnake(2);
         game.npcs = []; game.obstacles = []; game.glitches = []; game.apple = { x: 380, y: 380 };
         game.npcMinegate(new NPC(100, 100, 20, 'minegate', []));
+        expect(game.state.unlocked.refugeesMined).toBe(0); // BL-024: awaits 2-Bit confirmation first
+        finishDialog(game);
         expect(game.state.unlocked.refugeesMined).toBe(1);
         expect(game.state.unlocked.mineFirst2BitDone).toBe(true);
         expect(game.state.unlocked.refugeesFreed).toBe(0);
-        finishDialog(game);
     });
 
     it('a death loses the carried refugee — but they respawn back home (not delivered)', () => {

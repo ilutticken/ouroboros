@@ -22,8 +22,18 @@ import {
     endCycle,
     runAiTurn,
 } from '../src/systems/CardEngine.js';
-import { TWO_BIT } from '../src/content/dialogue.js';
-import { mountDom, makeGame, finishDialog, recordingCtx, badGeometry, fontSizes } from './helpers.js';
+import {
+    TWO_BIT,
+    ARCHITECT,
+    INTAKE,
+    SOFTWARE_LINES,
+    UI_MODULES,
+    HYDRATIA_STALL,
+    CADENZA_ENCORE,
+    WILDS_SHUNT_OPEN,
+    ARCHIVE_LOGS,
+} from '../src/content/dialogue.js';
+import { mountDom, makeGame, step, finishDialog, recordingCtx, badGeometry, fontSizes } from './helpers.js';
 
 let addedListeners = [];
 const origAdd = window.addEventListener.bind(window);
@@ -458,5 +468,219 @@ describe('Chunk 6 — World Unlock Flow, Pause [D] Deck Editor, Mine Drops, & Re
         term.innerHTML = '';
         game.startCardMatch('nibble', 0);
         expect(term.textContent).toContain('Nibble:');
+    });
+});
+
+describe('Batch 2026-12-06 — Playtest Polish & Mechanics (BL-017..BL-033)', () => {
+    beforeEach(mountDom);
+
+    it('BL-017/018/019/025: fast dev server script, blinking >> SPACE cue, and scrubbed phantom names', async () => {
+        const fs = await import('node:fs');
+        const path = await import('node:path');
+        const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'));
+        expect(pkg.scripts.start).toBe('node scripts/dev-server.js');
+        expect(fs.existsSync(path.resolve(__dirname, '../scripts/dev-server.js'))).toBe(true);
+
+        const css = fs.readFileSync(path.resolve(__dirname, '../src/style.css'), 'utf8');
+        expect(css).toMatch(/\.narrative-advance\s*\{[^}]*animation:\s*blink/s);
+        expect(css).toMatch(/\.reduce-motion\s+\.narrative-advance\s*\{[^}]*animation:\s*none/s);
+
+        expect(SOFTWARE_LINES.disks.redline.join(' ')).not.toMatch(/Larry/i);
+        expect(INTAKE.mine.join(' ')).not.toMatch(/Foreman Chute/i);
+    });
+
+    it('BL-020/021/027: head triangles on post-text freeze, Architect snide card log, and Map Pins no-map gag', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+
+        // 1. BL-020: _textHold renders directional triangles around snake.head cleanly (>=16px, 0 NaN).
+        game._textHold = true;
+        const ctx = recordingCtx();
+        game.renderer.ctx = ctx;
+        game.draw();
+        expect(badGeometry(ctx.__ops)).toEqual([]);
+        game._textHold = false;
+
+        // 2. BL-021: First Wilds card pickup prints ARCHITECT.firstCardFound in #narrative-terminal.
+        const printSpy = vi.spyOn(game.narrative, 'printMessage').mockImplementation(() => {});
+        const cardNpc = new NPC(200, 200, 20, 'card', []);
+        cardNpc.cardKind = 'software';
+        cardNpc.cardId = 'defrag_lite';
+        cardNpc.roomKey = '6,0';
+        game.npcs = [cardNpc];
+        game.npcCard(cardNpc);
+        finishDialog(game);
+        expect(printSpy).toHaveBeenCalledWith(ARCHITECT.firstCardFound);
+
+        // 3. BL-027: Map Pins picked up BEFORE mapModule plays funny mystery-stencils copy.
+        u.mapModule = false;
+        const pinsNpc = new NPC(220, 200, 20, 'uimodule', []);
+        pinsNpc.grant = 'mapPins';
+        pinsNpc.roomKey = '3,-3';
+        game.npcs = [pinsNpc];
+        game.npcUiModule(pinsNpc);
+        expect(game.dialogManager.currentDialog).toEqual(UI_MODULES.mapPinsNoMap);
+        finishDialog(game);
+    });
+
+    it('BL-024/026: 2-Bit intake confirmation + cancel, escalating Mine anxiety, and spendable tail-riders', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+        expect(INTAKE.confirmMine.length).toBe(5);
+
+        // BL-024: Bumping Minegate with a refugee triggers 2-Bit confirmation; pressing [N] cancels without dropping off!
+        game.carriedRefugee = '4,2';
+        game.growSnake(3);
+        game.npcMinegate(new NPC(100, 100, 20, 'minegate', []));
+        expect(game.dialogManager.currentDialog).toEqual(INTAKE.confirmMine[0]);
+        pressKey('n');
+        expect(game.state.gameState).toBe('PLAYING');
+        expect(game.carriedRefugee).toBe('4,2');
+        expect(u.refugeesMined).toBe(0);
+
+        // Step off the building to clear cancel-hold, then bump again and confirm with [SPACE]!
+        game.snake.body = [{ x: 300, y: 300 }, { x: 280, y: 300 }];
+        step(game, { x: 20, y: 0 });
+        u.refugeesMined = 3; // verify anxiety escalates to tier 3!
+        game.npcMinegate(new NPC(100, 100, 20, 'minegate', []));
+        expect(game.dialogManager.currentDialog).toEqual(INTAKE.confirmMine[3]);
+        finishDialog(game);
+        expect(u.refugeesMined).toBe(4);
+        expect(game.carriedRefugee).toBeNull();
+
+        // BL-026: Keys and unfitted Install Disks appear as towed cargo behind the tail until spent/fitted!
+        u.keys = 2;
+        u.softwareFound = ['redline', 'pivot'];
+        u.redline = false;
+        game.state.upgrades.pivot = false;
+        const towed = game.getTowedCargoRenderState();
+        expect(towed.filter(t => t.kind === 'key').length).toBe(2);
+        expect(towed.filter(t => t.kind === 'software').length).toBe(2);
+
+        // Fitting Redline removes its disk from the towed tail!
+        u.redline = true;
+        expect(game.getTowedCargoRenderState().filter(t => t.kind === 'software').length).toBe(1);
+    });
+
+    it('BL-028/030: Hydratia subtle Kernel chatter + bout, and Cadenza Studio 07 Soundboard + bout', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+        game.grantStarterDeck();
+        u.hydratiaFound = true;
+        u.hydratiaStallMet = true;
+
+        // 1. BL-028: Hydratia deals rotating caretaker remarks and offers BATCH COMPILE bouts.
+        game.openHydratiaShop();
+        expect(game.dialogManager.currentDialog).toEqual(HYDRATIA_STALL.idle[0]);
+        finishDialog(game);
+        expect(game.state.gameState).toBe('SHOP');
+        expect(game.shopManager.activeVendor).toBe('hydratia');
+        expect(game.shopManager.rows.some(r => r.item.key === 'b')).toBe(true);
+        game.shopManager.close();
+
+        // 2. BL-030: After Encore, Cadenza opens Studio 07 Soundboard with live stem/timbre/mix controls + bout.
+        u.encoreComplete = true;
+        u.musicLayer = 1;
+        game.npcCadenza(new NPC(200, 200, 20, 'cadenza', []));
+        expect(game.dialogManager.currentDialog).toEqual(CADENZA_ENCORE.after);
+        finishDialog(game);
+        expect(game.state.gameState).toBe('SHOP');
+        expect(game.shopManager.activeVendor).toBe('cadenza');
+
+        pressKey('1'); // Cycle Stem Arrangement
+        expect(u.musicStemMode).toBe(1);
+        expect(game.audio.setMusicStemMode).toHaveBeenCalledWith(1);
+        pressKey('2'); // Switch Synth Voicing
+        expect(u.musicTimbre).toBe('velvet');
+        expect(game.audio.setMusicTimbre).toHaveBeenCalledWith('velvet');
+        pressKey('3'); // Adjust Accompaniment Balance
+        expect(u.musicMixMode).toBe(1);
+        expect(game.audio.setMusicMix).toHaveBeenCalledWith(1.35);
+
+        pressKey('b'); // Start Studio Jam bout against Cadenza!
+        expect(game.state.gameState).toBe('CARDS');
+        expect(game.cardUi.match.opponentId).toBe('cadenza');
+        game.finishCardMatch(true);
+    });
+
+    it('BL-029/032: collected Lore Logs move to Pause [G] Archive, and Lock Ledger shows visited-sector closed doors', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+        u.borders = true;
+        u.pauseMenu = true;
+        u.mapModule = true;
+        u.lockMap = true;
+
+        // 1. BL-029: Collecting a lorefrag removes it permanently from the sector and archives it in Pause [G].
+        const room43 = game.worldManager.roomGenerator.generateRoom(4, -3, u, game.worldManager);
+        const lf = room43.npcs.find(n => n.id === 'lorefrag');
+        expect(lf).toBeTruthy();
+        game.npcs = room43.npcs;
+        game.npcLoreFrag(lf);
+        finishDialog(game);
+        expect(u.logsFound).toContain('4,-3');
+        expect(Object.keys(ARCHIVE_LOGS).length).toBe(9);
+        const room43After = game.worldManager.roomGenerator.generateRoom(4, -3, u, game.worldManager);
+        expect(room43After.npcs.some(n => n.id === 'lorefrag')).toBe(false);
+
+        pressKey('Escape');
+        expect(game.state.gameState).toBe('PAUSED');
+        pressKey('g');
+        expect(game.logArchiveOpen).toBe(true);
+        const ctx = recordingCtx();
+        game.renderer.ctx = ctx;
+        game.draw();
+        expect(badGeometry(ctx.__ops)).toEqual([]);
+        for (const px of fontSizes(ctx.__ops)) expect(px).toBeGreaterThanOrEqual(16);
+        pressKey('Escape');
+        expect(game.logArchiveOpen).toBe(false);
+        pressKey('Escape');
+        expect(game.state.gameState).toBe('PLAYING');
+
+        // 2. BL-032: unopenedVisibleDoors returns non-hidden unbroken doors on visited sectors, excluding hidden Scanner seams.
+        u.visitedRooms = ['5,0', '1,-4'];
+        const doors = game.worldManager.unopenedVisibleDoors(new Set(u.visitedRooms));
+        expect(doors.length).toBeGreaterThan(0);
+        // Hidden Scanner door north of {1,-4} into ROM Vault {1,-5} stays secret!
+        expect(doors.some(d => d.x === 1 && d.y === -4 && d.dir === 'up')).toBe(false);
+    });
+
+    it('BL-023/033: Wilds card rooms stage distance-scaled puzzles and multi-sector Glitch Shunt cages', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+        u.borders = true;
+        game.state.upgrades.corruptHandler = true;
+
+        // Every unlocked Wilds card room builds architectural puzzle walls around its card.
+        for (const key of Object.keys(WILDS_CARD_ROOMS)) {
+            if (key === '11,1') continue; // keyed Soundstage Vault
+            const [rx, ry] = key.split(',').map(Number);
+            const r = game.worldManager.roomGenerator.generateRoom(rx, ry, u, game.worldManager);
+            expect(r.obstacles.length, `expected puzzle obstacles in ${key}`).toBeGreaterThanOrEqual(8);
+            expect(r.npcs.some(n => n.id === 'card')).toBe(true);
+        }
+
+        // BL-033: {6,-2} stages a sealed Magnetic Shunt Cage; shoving a Glitch into its socket retracts shuntGate walls!
+        game.worldManager.currentRoomX = 6;
+        game.worldManager.currentRoomY = -2;
+        const room62 = game.worldManager.getOrCreateRoom(u);
+        game.apple = room62.apple;
+        game.glitches = room62.glitches;
+        game.npcs = room62.npcs;
+        game.obstacles = room62.obstacles;
+
+        const sock = game.npcs.find(n => n.id === 'shuntsocket');
+        expect(sock).toBeTruthy();
+        expect(game.obstacles.some(o => o.shuntGate)).toBe(true);
+
+        game.glitches[0].x = sock.x - 20;
+        game.glitches[0].y = sock.y;
+        game.snake.body = [{ x: sock.x - 40, y: sock.y }, { x: sock.x - 60, y: sock.y }];
+        step(game, { x: 20, y: 0 });
+
+        expect(u.shuntPuzzlesSolved).toContain('6,-2');
+        expect(game.dialogManager.currentDialog).toEqual(WILDS_SHUNT_OPEN);
+        finishDialog(game);
+        expect(game.obstacles.some(o => o.shuntGate)).toBe(false);
     });
 });

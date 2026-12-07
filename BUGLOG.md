@@ -16,119 +16,155 @@ updated as they are resolved. Newest batch first.
 
 ## Batch 2026-12-06 — server startup, HUD cues, Heur & Denny reworks, card puzzles, and world polish
 
-Logged verbatim/lightly tidied before starting implementation work.
+Tests for this batch are in `tests/CardGame.test.js`, `tests/Round6.test.js`, and `tests/Act1.test.js`, tagged `BL-017`–`BL-033`.
 
 ### BL-017 — Dev server (`npm start`) took forever and garbled the terminal
-- **Status:** OPEN
+- **Status:** FIXED
 - **Reported:** Tried to start a new server and it (a) took forever and (b) looked like the
   terminal was writing single characters and deleting them over and over again?
-- **Preliminary Cause:** `package.json` runs `"start": "npx --yes serve -p 8080 ."`, which
-  resolves/downloads the `serve` package tree on cold cache and emits ANSI spinner rewrites
-  that Windows PowerShell 5.1 mangles into single-char write/delete loops. (Fix: replace
-  with a tiny zero-dependency Node `http` static server script.)
+- **Cause:** `package.json` ran `"start": "npx --yes serve -p 8080 ."`, which resolved the
+  `serve` dependency tree on cold cache and wrote ANSI spinner control sequences that Windows
+  PowerShell 5.1 mangled into single-character write/delete loops.
+- **Fix:** Replaced with zero-dependency `scripts/dev-server.js` (`"start": "node scripts/dev-server.js"`),
+  booting on `http://localhost:8080` in `<50ms` with clean plain-ASCII output.
 
 ### BL-018 — Question: `REDLINE` pickup note mentions "Larry" — is this a character?
-- **Status:** ANSWERED (needs copy cleanup)
+- **Status:** ANSWERED & FIXED
 - **Reported:** The REDLINE note mentions "Larry", is this a character?
-- **Answer:** No — "Larry's courier bot" in `SOFTWARE_LINES.disks.redline` (`dialogue.js`)
-  was a throwaway gag name from the disk-flavor pass, not a real character. Will remove/replace
-  so it doesn't send players looking for a nonexistent NPC.
+- **Answer / Fix:** Not a character — "Larry" in `SOFTWARE_LINES.disks.redline` (`src/content/dialogue.js`)
+  was a throwaway gag name. Replaced with generic maintenance signage (`—Maint.`) so players
+  don't hunt for a nonexistent NPC.
 
 ### BL-019 — `>> SPACE` terminal advance indicator should blink
-- **Status:** OPEN
+- **Status:** BUILT
 - **Reported:** The SPACE indicator to clear terminal text should blink.
-- **Notes:** Step-blink `.narrative-advance` (`>> SPACE`), holding steady when `reduceMotion`
-  is enabled (§2.6).
+- **Fix:** Added `animation: blink 1s infinite` to `.narrative-advance` in `src/style.css`,
+  and suppressed it under `.reduce-motion .narrative-advance { animation: none; }` (§2.6).
 
 ### BL-020 — Blinking triangles around the Snake's head during post-text freeze
-- **Status:** OPEN
+- **Status:** BUILT
 - **Reported:** When the Snake freezes after text, triangles should blink around his head to
   tell the player it's waiting on input.
-- **Notes:** Render blinking directional triangles around `snake.head` whenever `_textHold`
-  is active (steady under `reduceMotion`).
+- **Fix:** Passed `state.textHold` from `GameEngine.draw()` to `Renderer.draw()` and rendered
+  four outward directional arrowheads around `snake.head` while `_textHold` is active (blinking
+  at 2.5 Hz, or steady when `reduceMotion` is on).
 
 ### BL-021 — Architect snide log on finding your first `BATCH COMPILE` card
-- **Status:** OPEN
+- **Status:** BUILT
 - **Reported:** It should be the Architect that makes a snide comment about taking the first
   Batch Compile card to 2-Bit.
-- **Notes:** Replace the generic `SYSTEM:` hint on first Wilds card pickup with a self-directed
-  snide Architect log in `#narrative-terminal` muttering about obsolete parlor cards and that
-  Localhost scrap-peddler `2-Bit`.
+- **Fix:** Added `ARCHITECT.firstCardFound` in `src/content/dialogue.js` and wired `npcCard`
+  (`src/engine/cardController.js`) so your first Wilds card pickup triggers the Architect's
+  self-directed diagnostic mutter accidentally naming `2-Bit` in Localhost.
 
 ### BL-022 — Heur fight: opposite-wall Deletion Protocol trigger, smaller blocks, front shield
-- **Status:** NEEDS DECISION (block size) / OPEN
+- **Status:** BUILT
 - **Reported:** The Heur fight is supposed to spawn new blocks when the Ping hits the wall
   opposite of Heur, instead of the wall behind him (the penalty for letting it pass you). I
   also think all the blocks in there should be a little smaller, and some should sit in front
   of Heur when he first spawns.
+- **Fix:** Resized Heur's bricks to `3×3` (`HEUR_BLOCK = 3` in `src/engine/encounters.js`),
+  built two rows on initial spawn (including a front shield row directly in front of Heur),
+  and moved the Deletion Protocol trigger to `cell.side === h.goal` (the wall behind you /
+  opposite Heur) as the penalty for letting a scan-ping slip past you.
 
 ### BL-023 — `BATCH COMPILE` Wilds cards gated behind distance-scaled maneuvering puzzles
-- **Status:** OPEN
+- **Status:** BUILT
 - **Reported:** The Batch Compile cards should rarely be out in the open. You should probably
   need to do some kind of maneuvering puzzle to get them, with the complexity of the puzzles
   rising the further you are from Localhost.
+- **Fix:** Built `_populateWildsCardPuzzle` in `src/systems/RoomGenerator.js` staging escalating
+  puzzles across all Wilds card rooms: S-curve chicane (`{6,0}`, dist 1), needle-eye coil
+  (`{4,1}`, dist 2), 3-lane hairpin (`{7,0}`, dist 2), Glitch-flanked gauntlet (`{3,1}`, dist 3),
+  sealed Shunt cages (`{6,-2}`, `{8,-3}`, `{9,2}`), and deep-Wilds Cryo-Stack double labyrinth
+  (`{4,-4}`).
 
 ### BL-024 — 2-Bit confirmation prompt (and escalating Mine anxiety) before refugee drop-off
-- **Status:** NEEDS DECISION (2-Bit speaker presence / prompt UX) / OPEN
+- **Status:** BUILT
 - **Reported:** When you go to drop off a person in the mines or the not-mines, it should
   trigger dialogue with 2-Bit where he asks if you're sure, and he should sound increasingly
   anxious about you putting people in the mines. You do a good job of this after the villager
   is already dropped off, but the player should be made to confirm the choice.
+- **Fix:** Added `INTAKE.confirmCommons` and 5 escalating anxiety tiers in `INTAKE.confirmMine`
+  (`src/content/dialogue.js`), wired `_promptRefugeeIntake` and `cancelIntakeConfirm`
+  (`SPACE` confirms; `N` or `ESC` cancels cleanly without delivering) in `src/engine/npcs.js`
+  and `src/engine/Game.js`.
 
 ### BL-025 — Question: "Foreman Chute" in Data Mine intake — is this a real character?
-- **Status:** ANSWERED (needs copy cleanup)
+- **Status:** ANSWERED & FIXED
 - **Reported:** You mention the "Chute Foreman" when interacting with the mines. Do you
   interact with this character at any other time? There doesn't seem to be anything like a
   proper introduction that I saw.
-- **Answer:** No — `"Foreman Chute"` in `INTAKE.mine` (`dialogue.js`) does not appear anywhere
-  else. Like "Larry", it was a one-off speaker tag that accidentally implied an unintroduced
-  character; should be replaced with automated mine-headframe machinery/intercom text (unless
-  you want an actual foreman NPC).
+- **Answer / Fix:** Not a character — replaced `"Foreman Chute"` in `INTAKE.mine` with
+  automated headframe intercom copy (`MINE HEADFRAME [AUTO-VOICE]`).
 
 ### BL-026 — Keys and spendable carried items should physically ride on your tail
-- **Status:** NEEDS DECISION (which items ride tail) / OPEN
+- **Status:** BUILT
 - **Reported:** When you pick up a key, or anything riding you that you will "spend", it
   should ride at the end of your tail.
+- **Fix:** Added wake-history tracking (`_tailWake`) and `getTowedCargoRenderState()` in
+  `src/engine/Game.js` + neon tow-tether rendering in `src/engine/Renderer.js` so carried Keys
+  and unfitted Install Disks physically trail your tail tip alongside hitched Refugees until
+  spent at a vault door or fitted at 2-Bit's stall.
 
 ### BL-027 — Funny flavor text when finding Map Pins before the Topology Map
-- **Status:** OPEN
+- **Status:** BUILT
 - **Reported:** When you get map pens before you get the map module, the flavor text should
   say something funny about not knowing what they are yet.
+- **Fix:** Added `UI_MODULES.mapPinsNoMap` and `UI_MODULES.pinShapeNoMap` in `src/content/dialogue.js`
+  and branched `npcUiModule` (`src/engine/npcs.js`) when `!u.mapModule`.
 
 ### BL-028 — Hydratia chatter (subtle Kernel-waking hints) + `BATCH COMPILE` option
-- **Status:** OPEN
+- **Status:** BUILT
 - **Reported:** Hydratia also needs chatter and the option to play Batch Compile. Her chatter
   should very, very subtly hint that she is nudging the system towards waking up The Kernel.
+- **Fix:** Added rotating caretaker lines in `HYDRATIA_STALL.idle` (`src/content/dialogue.js`),
+  wired `openHydratiaShop()` (`src/engine/npcs.js`), and added `CARD_OPPONENTS.hydratia`
+  (`SHADOW_COMMIT.SYS` prize) + `bouts` in `ShopManager.vendors.hydratia`.
 
 ### BL-029 — Remove environmental lore logs on pickup and store them in the Pause Menu
-- **Status:** OPEN
+- **Status:** BUILT
 - **Reported:** Logs should be removed from the environment and stored in your pause menu.
+- **Fix:** Added `unlocked.logsFound`, `ARCHIVE_LOGS`, `npcLoreFrag`, suppressed collected
+  `lorefrag` spawns in `RoomGenerator.js`, and wired `[G] ARCHIVED LOGS (X/9)` in Pause (`Game.js`,
+  `Renderer.js`, `CardRenderer.drawLogArchive`).
 
 ### BL-030 — Reason to return to Cadenza (sound settings / music-editing utilities)
-- **Status:** NEEDS DECISION / OPEN
+- **Status:** BUILT
 - **Reported:** There should be a reason to return to Cadenza (Maybe more sound settings, or
   utilities that lets you edit the music?)
+- **Fix:** Built Cadenza's post-Encore **Studio 07 Soundboard** (`ShopManager.vendors.cadenza`,
+  `AudioEngine.setMusicStemMode` / `setMusicTimbre` / `setMusicMix`) letting players cycle Stem
+  Arrangements (including Bassline Solo, 3-Stem Master, and Standby Mute), switch Synth Voicings
+  (Studio Pulse / Velvet Flute / Brass Sawtooth), adjust Accompaniment Balance, and play
+  `BATCH COMPILE` against Cadenza for `DA_CAPO_ARIA.EXE`.
 
 ### BL-031 — Second Denny fight (`{5,-2}`): ride your tail & stamp in your wake + obstacles
-- **Status:** NEEDS DECISION (win/shake-off condition) / OPEN
+- **Status:** BUILT
 - **Reported:** I think something may have changed with the second Denny fight. He should
   (functionally) ride your tail and stamp in your wake, not the weird chasing your head thing
   he's doing now. That room should also have some obstacles in it.
+- **Fix:** Removed head-chasing from `updateDenny2Chase`, updated `updateDenny2` so Denny
+  rides directly onto each cell your tail vacates while stamping `DENIED` blocks in your wake,
+  and populated `{5,-2}` with staggered office bollards (`RoomGenerator.js`) on the climb to `{5,-3}`.
 
 ### BL-032 — Lock Ledger (`lockMap`) should show all closed doors, not just keyed doors
-- **Status:** NEEDS DECISION (visited sectors vs. whole grid) / OPEN
+- **Status:** BUILT
 - **Reported:** The Locked Room module was meant to show all closed doors, not just the ones
   locked with keys (since there are only 4 keyed doors, only showing keyed doors is not that
   good...)
+- **Fix:** Added `WorldManager.unopenedVisibleDoors(visitedSet)` and rendered perpendicular
+  orange bulkhead bars on visited sectors in `Renderer.drawMinimap` alongside the gold `4×4`
+  keyed-vault markers (keeping hidden Scanner seams secret until swept).
 
 ### BL-033 — More Glitch Shunt (`corruptHandler`) puzzles and challenges
-- **Status:** OPEN
+- **Status:** BUILT
 - **Reported:** I never got to Nibble, but I still don't think there are any puzzles or
   challenges that use her Shunt stuff.
-- **Notes:** Currently only `{11,-3}` (1 room south of Nibble) has a `shuntsocket` puzzle.
-  Should add Shunt-based puzzles in reachable Wilds sectors (including card/module challenges)
-  so players encounter locked/blocked Shunt contraptions *before* reaching Nibble and have
-  several places to return and crack open once they buy the Glitch Shunt.
+- **Fix:** Added multi-sector Glitch Shunt puzzles across the Wilds (`{6,-2}` Magnetic Cage on
+  the road to Quantcy so players spot a Shunt lockbox early, `{8,-3}` Two-Axis L-Bend Sokoban
+  Lockbox, `{9,2}` Acoustic Baffle Breaker Gate, plus `{3,1}` & `{4,-4}` captive Glitch lanes)
+  alongside `{11,-3}`, backed by `u.shuntPuzzlesSolved` and `puzzlePinned` push persistence.
 
 ---
 

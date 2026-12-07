@@ -2042,6 +2042,13 @@ export class GameEngine {
                     && this.snake.head.x === n.x && this.snake.head.y === n.y);
                 if (!onIt) this._intakeRead.delete(id);
             }
+            if (this._intakeCancelHold && this._intakeCancelHold.size) {
+                for (const id of [...this._intakeCancelHold]) {
+                    const onIt = this.npcs.some(n => n.id === id
+                        && this.snake.head.x === n.x && this.snake.head.y === n.y);
+                    if (!onIt) this._intakeCancelHold.delete(id);
+                }
+            }
 
             // Persistent NPC collisions — dispatched via the per-character registry
             // (this.npcHandlers / handleNpcCollisions). A bump resolves and stops the

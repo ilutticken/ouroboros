@@ -1388,8 +1388,12 @@ describe('The Ascent — Beat 7, the Fall-Through, the Override', () => {
         expect(denny.y).toBe(300);
 
         // Moving steps your tail forward -> Denny rides onto the cell your tail vacated and stamps it!
-        step(game, { x: 20, y: 0 }); // primes _tailPrev = (180,200) -> after move tail is (200,200)
-        step(game, { x: 20, y: 0 }); // vacates (200,200) -> stamped + Denny rides (200,200)!
+        step(game, { x: 20, y: 0 }); // primes _tailPrev = (180,200); snake moves to [(220,200),(200,200)]
+        step(game, { x: 20, y: 0 }); // updateDenny2 stamps vacated (180,200) & parks Denny at (180,200)
+        expect(denny.x).toBe(180);
+        expect(denny.y).toBe(200);
+        expect(game.stamps).toContainEqual(expect.objectContaining({ x: 180, y: 200 }));
+        step(game, { x: 20, y: 0 }); // next tick: stamps vacated (200,200) & Denny rides forward to (200,200)
         expect(denny.x).toBe(200);
         expect(denny.y).toBe(200);
         expect(game.stamps).toContainEqual(expect.objectContaining({ x: 200, y: 200 }));

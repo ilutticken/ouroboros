@@ -326,7 +326,10 @@ button:hover {
    blink holds steady) while this prompt kept strobing at 1Hz beside it — §2.6 says
    nothing strobes. GameEngine.applySettings mirrors the in-game toggle (which itself
    defaults from the OS preference) onto the root element as this class. */
-.reduce-motion #dialog-prompt,
+.reduce-motion #dialog-prompt {
+    animation: none;
+}
+
 .reduce-motion .narrative-advance {
     animation: none;
 }
