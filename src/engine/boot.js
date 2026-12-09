@@ -451,6 +451,8 @@ export const BootMethods = {
                         cardWins: { ...(this.state.unlocked.cardWins || {}) },
                         mineJackpotsWon: [...(this.state.unlocked.mineJackpotsWon || [])],
                         logsFound: [...(this.state.unlocked.logsFound || [])],
+                        cadenzaModulesFound: [...(this.state.unlocked.cadenzaModulesFound || [])],
+                        cadenzaModulesFitted: [...(this.state.unlocked.cadenzaModulesFitted || [])],
                         shuntPuzzlesSolved: [...(this.state.unlocked.shuntPuzzlesSolved || [])] },
             upgrades: { ...this.state.upgrades },
             biteTopicsHeard: this.state.biteTopicsHeard,
@@ -499,6 +501,8 @@ export const BootMethods = {
         u0.cardWins = Object.assign({}, u0.cardWins || {});
         u0.mineJackpotsWon = [...(Array.isArray(u0.mineJackpotsWon) ? u0.mineJackpotsWon : [])];
         u0.logsFound = [...(Array.isArray(u0.logsFound) ? u0.logsFound : [])];
+        u0.cadenzaModulesFound = [...(Array.isArray(u0.cadenzaModulesFound) ? u0.cadenzaModulesFound : [])];
+        u0.cadenzaModulesFitted = [...(Array.isArray(u0.cadenzaModulesFitted) ? u0.cadenzaModulesFitted : [])];
         u0.shuntPuzzlesSolved = [...(Array.isArray(u0.shuntPuzzlesSolved) ? u0.shuntPuzzlesSolved : [])];
         this.state.biteTopicsHeard = d.biteTopicsHeard || 0;
         this.deathCode = d.deathCode || '';

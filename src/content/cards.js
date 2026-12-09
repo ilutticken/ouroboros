@@ -782,6 +782,25 @@ export const SOFTWARE_CARDS = {
             " '~~~~~~~~' ",
         ],
     },
+    lullaby_daemon: {
+        id: 'lullaby_daemon',
+        name: '0x58_LULLABY.SYS',
+        kb: 5,
+        install: 0,
+        ram: 2,
+        tag: 'UTIL',
+        rate: 8,
+        cleanBonus: 4,
+        scrubRotPerCy: 1,
+        desc: 'Harmonic Relic: +8%/cy (+12%/cy at 0 ROT) and scrubs -1 ROT off your rig every cycle!',
+        flavor: 'Engineered to keep something enormous asleep at eighty-eight beats per minute.',
+        art: [
+            ' .~.~.~.~.  ',
+            ' | zZ 88  | ',
+            ' | ~VELV~ | ',
+            " '~~~~~~~~' ",
+        ],
+    },
 
     // --- DATA MINE CORRUPTED .BAK SLAG CARDS (1..5 miners) --------------------------
     leaky_spool_bak: {
@@ -912,6 +931,7 @@ export const WILDS_CARD_ROOMS = {
     '6,-2': { kind: 'hardware', id: 'pagefile_swap_11mb' },  // N Wilds RAM stick
     '4,-4': { kind: 'hardware', id: 'tape_archive_72kb' },   // Cold Storage x=4 bypass reel
     '11,1': { kind: 'hardware', id: 'syschime_88_bus' },     // Locked Soundstage Prop Vault prize
+    '11,5': { kind: 'software', id: 'lullaby_daemon' },      // Harmonic Lock Chamber {11,5} prize
 };
 
 // Slag pool rattled out of the Data Mine hopper (1..5 miners; up to 2 copies each).

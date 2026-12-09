@@ -46,3 +46,25 @@ export const LOCKED_ROOMS = {
 export function softwareInRoom(key) {
     return Object.keys(SOFTWARE).find(id => SOFTWARE[id].room === key) || null;
 }
+
+// CADENZA'S STUDIO 07 SOUNDBOARD MODULES (BL-035). Picked up in the Wilds, towed on
+// your tail, and slotted into Cadenza's console in Sound Test 07 [8,3].
+export const CADENZA_MODULES = {
+    stemFader:  { name: '4-Track Stem Fader',       room: '7,3' },  // 1W of Cadenza's hall
+    synthPatch: { name: 'Oscillator Patch Cart',    room: '10,2' }, // East Sound Wing
+    mixKnob:    { name: 'Stage Monitor Attenuator', room: '6,4' },  // South acoustic corridor
+};
+
+export function cadenzaModuleInRoom(key) {
+    return Object.keys(CADENZA_MODULES).find(id => CADENZA_MODULES[id].room === key) || null;
+}
+
+// THE HARMONIC LOCK CHAMBER (BL-036) — {11,4} -> {11,5} opens ONLY when Cadenza's
+// broadcast is active and all three installed Soundboard controls match this exact,
+// non-default Lullaby Calibration pattern:
+export const HARMONIC_LOCK_ROOM = '11,5';
+export const HARMONIC_LOCK_PATTERN = {
+    stemMode: 1,       // Bassline Stem Solo
+    timbre: 'velvet',  // Velvet Flute
+    mixMode: 2,        // 55% Subtle Background
+};

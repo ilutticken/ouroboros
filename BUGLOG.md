@@ -14,6 +14,112 @@ updated as they are resolved. Newest batch first.
 
 ---
 
+## Batch 2026-12-08 — legal move arrows, Cadenza Wilds gear & sound-lock puzzle, NPC silhouettes, Pause map, and Chapter 1 finale
+
+Logged before starting implementation work. Resolved & tested in `tests/CardGame.test.js` (`Batch 2026-12-08`).
+
+### BL-034 — Post-text move prompt arrows should only point in directions you can legally move
+- **Status:** FIXED (via `GameEngine.getLegalTextHoldDirs`)
+- **Reported:** Move prompt arrows should only point in the direction you can move.
+- **Notes:** Filter the post-text `_textHold` head triangles so 180-degree neck-reversals and
+  immediately blocked/lethal adjacent cells (solid walls, closed unbreachable doors, obstacles,
+  stamps, dormant HUSH, body segments) do not show an arrow.
+
+### BL-035 — Cadenza's Studio 07 Soundboard upgrades must be found in the Wilds and brought to her
+- **Status:** BUILT (`CADENZA_MODULES` in `{7,3}`, `{10,2}`, `{6,4}`, towed to Cadenza)
+- **Reported:** Cadenza's upgrades should have to be picked up and brought to her.
+- **Notes:** Scatter her 3 Soundboard console modules across the Wilds (towed on your tail until
+  delivered to Cadenza in `[8,3]`, mirroring 2-Bit's install-disk loop) rather than unlocking all
+  three controls automatically after the Encore.
+
+### BL-036 — Weird locked-room puzzle unlocked only by an exact, non-default sound-settings pattern
+- **Status:** BUILT (Harmonic Lock Chamber `{11,4}->{11,5}` unlocked by Bassline Solo + Velvet Flute + 55% Subtle)
+- **Reported:** Also, there should be some weird puzzle that involves a locked room that can only
+  be unlocked if the sound settings are some, exact, non-default pattern.
+- **Notes:** Gate a special harmonic-sealed room/door on setting Cadenza's installed Soundboard
+  controls (`musicStemMode`, `musicTimbre`, `musicMixMode`) to a specific non-default combination
+  clued diegetically in the world (with full visual/text resonance feedback for muted/Deaf play, §2.6).
+
+### BL-037 — Not everything should sit in the center of the rooms
+- **Status:** FIXED (`_offCenterPos` + asymmetric landmark/puzzle anchors across `RoomGenerator.js`)
+- **Reported:** Not everything should sit in the center of the rooms.
+- **Notes:** Audit `RoomGenerator.js` and offset centered NPCs, pickups, caches, puzzles, and
+  fixtures into varied asymmetric alcoves, corners, and off-axis positions while keeping doorway
+  run-up lanes clear.
+
+### BL-038 — HUSH's room text should be a system announcement or terminal text, not floating on the playfield
+- **Status:** FIXED (routed to `#boss-status` HUD ribbon + `HUSH_STANDBY_LOG` in `#narrative-terminal`)
+- **Reported:** Hush's room has text that should be a system announcement or terminal text.
+- **Notes:** Remove `drawHushLabel` from the playfield canvas (`Renderer.js`); route HUSH's live
+  status to the `#boss-status` HUD ribbon and log HUSH's state via `#narrative-terminal` (`SYSTEM:`).
+
+### BL-039 — You shouldn't be allowed to move through HUSH after its defeat
+- **Status:** FIXED (dormant HUSH acts as a solid parked chassis, bonking one cell out)
+- **Reported:** Also, you shouldn't be allowed to just move through HUSH after his defeat.
+- **Notes:** Dormant HUSH (`musicLayer >= 1`) currently plays `playDenied()` after `snake.move()`,
+  leaving the head overlapping HUSH's cell. Make dormant HUSH physically solid (bonk/rebound out
+  of its cell so you must steer around its parked chassis).
+
+### BL-040 — All of THE KERNEL's perimeter coil movement should be counterclockwise
+- **Status:** FIXED (`down` `+x`, `right` `-y`, `up` `-x`, `left` `+y` in `Renderer.drawCoilWall`)
+- **Reported:** All of THE KERNEL's movement should be counterclockwise. For instance, in the
+  bottom right corner the bottom and right wall are both moving into the same corner rather than
+  "wrapping around".
+- **Preliminary Cause:** `Renderer.drawCoilWall` applies `+creep` along `+x` for both `up` and
+  `down`, and `+y` for both `left` and `right`. For true counterclockwise circulation around the
+  world perimeter: `down` scrolls `+x` (right), `right` scrolls `-y` (up), `up` scrolls `-x`
+  (left), and `left` scrolls `+y` (down).
+
+### BL-041 — Glitch Shunt breaker box text should not be so explicit about how to overcome it
+- **Status:** FIXED (rewrote `SHUNT_SOCKET` & `WILDS_SHUNT_SOCKET` as diegetic socket observations)
+- **Reported:** The Glitch Shunt box should not be so explicit in what you need to do to overcome it.
+- **Notes:** Rewrite `SHUNT_SOCKET` and `WILDS_SHUNT_SOCKET` so they describe the arcing,
+  corruption-starved `X`-shaped fault receptacle diegetically without spelling out a literal
+  walkthrough or naming Nibble's sector/item directly.
+
+### BL-042 — Major NPCs should look visually distinct in silhouette/features, not just different colors
+- **Status:** BUILT (bespoke pure-Canvas silhouettes & headgear for all major cast in `Renderer.js`)
+- **Reported:** Can we make the major NPCs look a little more distinct rather than just having
+  different colors?
+- **Notes:** Give major cast members (`bite`/`shop`, `denny`, `gate`, `cadenza`, `nibble`,
+  `cache`/`cachehome`, `quantcy`, `hydratia`, `hush`) unmistakable pure-Canvas geometric
+  silhouettes, headgear, and character details in `Renderer.js` (§2.6 shape redundancy, zero PNGs).
+
+### BL-043 — Access the Route Map and place/cycle Map Markers inside the Pause Menu
+- **Status:** BUILT (`[M] ROUTE MAP` interactive full-grid Pause view + cursor marker stamping)
+- **Reported:** You should be able to access the map in the pause menu, including being able to
+  use the map markers.
+- **Notes:** Add an interactive `[M] ROUTE MAP` sub-screen in Pause (`PAUSED`) once `mapModule`
+  is installed, displaying an enlarged grid map with cursor navigation across visited sectors and
+  marker placement/cycling when `mapPinsTool` is owned.
+
+### BL-044 — Confusing Denny/Gate finale dialogue, and touching Gate OR Port 0 should end the fight
+- **Status:** FIXED (Port 0 aperture also triggers `_finaleParadox`; rewrote `GATE_FINALE.forced` & `reboot`)
+- **Reported:** The conversation when you beat Denny/Gate is kind of confusing. Also, touching
+  Gate *or* Port 0 should end the fight.
+- **Notes:** Trigger `_finaleParadox` when the player touches either `gatefinal` OR `Port 0`'s
+  north aperture during the live `{5,-5}` fight, and rewrite `GATE_FINALE.forced` / `reboot` so
+  the paradox dialogue clearly reflects what actually happens in the arena (Denny sealing the
+  south floor while you thread Gate's walls to breach Port 0 / overload Gate's Rule #1).
+
+### BL-045 — Full-screen Chapter 1 completion & thank-you screen after beating the final fight
+- **Status:** BUILT (`Renderer.drawChapter1Complete` full-canvas overlay after `GATE_FINALE.reboot`)
+- **Reported:** There should be a message that fills the screen when you beat the final fight and
+  thanks the player for finishing Chapter 1.
+- **Notes:** After `GATE_FINALE.reboot` finishes, transition into a full-canvas Chapter 1
+  completion screen thanking the player (with run/discovery summary and clean key-dismiss back
+  into the post-finale 16-bit world).
+
+### BL-046 — Question: Is there a second or third Heur fight?
+- **Status:** ANSWERED
+- **Reported:** Is there a second or third Heur fight?
+- **Answer:** Currently there is **only one** Heur fight implemented (Chapter 1 / Act I at
+  Decontamination Bay `{5,-1}`). `design_doc.md` §3 notes an optional **second** fight planned
+  for Act II / Chapter 2 (*"a 'definition update' — bigger database, faster ping"* using `bayRoom`),
+  which is not built yet, and there is no third fight planned.
+
+---
+
 ## Batch 2026-12-06 — server startup, HUD cues, Heur & Denny reworks, card puzzles, and world polish
 
 Tests for this batch are in `tests/CardGame.test.js`, `tests/Round6.test.js`, and `tests/Act1.test.js`, tagged `BL-017`–`BL-033`.

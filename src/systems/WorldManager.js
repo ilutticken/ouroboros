@@ -85,6 +85,11 @@ export class WorldManager {
             this.boundaryKey(1, -5, 'down'),  // the Vault's south door
             this.boundaryKey(0, 5, 'up'),     // the SW pocket's one (hidden) door
             this.boundaryKey(8, -5, 'down'),  // the N-edge pocket's one (hidden) door
+            this.boundaryKey(11, 4, 'down'),  // BL-036: Harmonic Lock Chamber {11,4} -> {11,5}
+        ]);
+        // BL-036: Doors sealed by an exact Studio 07 harmonic sound-settings pattern.
+        this.harmonicDoors = new Set([
+            this.boundaryKey(11, 4, 'down'),
         ]);
 
         // 1) The guided spine: Hub -> Localhost, the first Safe Zone.
@@ -112,6 +117,9 @@ export class WorldManager {
         // Guarantee the south door from Nibble's booth {11,-4} straight into her {11,-3}
         // Glitch-Shunt dead-drop breaker room so her post-purchase tip always opens south.
         this._carvePath(11, -4, 11, -3);
+        // Guarantee an approachable Sound-Wing route to the Harmonic Lock vestibule {11,4}.
+        this._carvePath(8, 3, 11, 3);
+        this._carvePath(11, 3, 11, 4);
         // TWO guaranteed routes to Cache, so the fights never block the save point but
         // the intended sequence still happens:
         //  (a) the FIGHT GAUNTLET straight up x=5 — Localhost -> Denny rematch {5,-2} ->
@@ -263,6 +271,12 @@ export class WorldManager {
         return !!key && this.lockedDoors.has(key) && !this.brokenWalls.has(key);
     }
 
+    // BL-036: Is this door sealed by Cadenza's exact non-default harmonic pattern?
+    isHarmonicDoor(roomX, roomY, direction) {
+        const key = this.boundaryKey(roomX, roomY, direction);
+        return !!key && this.harmonicDoors.has(key) && !this.brokenWalls.has(key);
+    }
+
     // The boundaries that are still locked, as 'x,y-x,y' keys (the Lock Ledger's list).
     stillLocked() {
         return [...this.lockedDoors].filter(k => !this.brokenWalls.has(k));
@@ -281,6 +295,7 @@ export class WorldManager {
                 if (!bKey) continue;
                 if (this.brokenWalls.has(bKey)) continue;
                 if (this.lockedDoors.has(bKey)) continue;
+                if (this.harmonicDoors.has(bKey)) continue;
                 if (this.scannerDoors.has(bKey)) continue;
                 if (!this.getWeakPoint(rx, ry, dir)) continue;
                 out.add(bKey);

@@ -7,8 +7,8 @@
 // one bump then stops the tick.
 
 import { NPC } from '../entities/NPC.js';
-import { SOFTWARE, RESIDENT_CLUES } from '../content/items.js';
-import { SOFTWARE_LINES, SOFTWARE_CLUES, KEY_LINES } from '../content/dialogue.js';
+import { SOFTWARE, RESIDENT_CLUES, CADENZA_MODULES } from '../content/items.js';
+import { SOFTWARE_LINES, SOFTWARE_CLUES, KEY_LINES, CADENZA_MODULE_LINES } from '../content/dialogue.js';
 import { TWO_BIT, GATE, DENNY, CACHE, CADENZA_ENCORE, CADENZA_SCENE, NIBBLE, CACHE_CHECKPOINT, UI_MODULES, QUANTCY, REFUGEE_ATTACH, REFUGEE_BUSY, INTAKE, LOCALHOST_CITIZENS, HYDRATIA_STALL, SHUNT_STASH_OPEN, WILDS_SHUNT_OPEN, CARD_WORLD_LINES, LOG_ARCHIVED_LINE } from '../content/dialogue.js';
 
 export const NpcMethods = {
@@ -425,12 +425,25 @@ export const NpcMethods = {
             this.state.gameState = 'SHOP';
             this.shopManager.open('cadenza', () => { this.state.gameState = 'PLAYING'; });
         };
+        const deliverPendingModules = () => {
+            if (!Array.isArray(u.cadenzaModulesFitted)) u.cadenzaModulesFitted = [];
+            const unfitted = (u.cadenzaModulesFound || []).filter(id => !u.cadenzaModulesFitted.includes(id));
+            if (!unfitted.length) return false;
+            for (const id of unfitted) u.cadenzaModulesFitted.push(id);
+            this.audio.playMaterialize();
+            this.state.gameState = 'DIALOG';
+            this.dialogManager.start(CADENZA_ENCORE.moduleDeliver, openBoard);
+            return true;
+        };
         if (!u.cadenzaAfterSeen) {
             u.cadenzaAfterSeen = true;
             this.state.gameState = 'DIALOG';
-            this.dialogManager.start(CADENZA_ENCORE.after || npc.dialog, openBoard);
+            this.dialogManager.start(CADENZA_ENCORE.after || npc.dialog, () => {
+                if (!deliverPendingModules()) openBoard();
+            });
             return;
         }
+        if (deliverPendingModules()) return;
         const idlePool = CADENZA_ENCORE.studioIdle || [];
         const seen = u.cadenzaIdle || 0;
         if (seen < idlePool.length) {
@@ -594,6 +607,23 @@ export const NpcMethods = {
         this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
     },
 
+    // BL-035: Studio 07 Soundboard hardware module found in the Wilds — rides your tail until delivered to Cadenza.
+    npcAudioModule(npc) {
+        const u = this.state.unlocked;
+        const modId = npc.audioMod;
+        this.npcs = this.npcs.filter(n => n !== npc);
+        if (!modId || !CADENZA_MODULES[modId]) return;
+        if (!Array.isArray(u.cadenzaModulesFound)) u.cadenzaModulesFound = [];
+        if (!u.cadenzaModulesFound.includes(modId)) u.cadenzaModulesFound.push(modId);
+        this.audio.playMaterialize();
+        this.state.gameState = 'DIALOG';
+        const lines = (CADENZA_MODULE_LINES && CADENZA_MODULE_LINES[modId]) || [
+            `STUDIO 07 HARDWARE — ${CADENZA_MODULES[modId].name.toUpperCase()}.`,
+            "SYSTEM: Console part hitched to tail — bring to Cadenza in Sound Test 07 [8,3].",
+        ];
+        this.dialogManager.start(lines, () => { this.state.gameState = 'PLAYING'; });
+    },
+
     // A KEY. Durable, counted, and gone from its room for good. Only the first one
     // stops to explain itself; after that a key is a beep and a number on the ribbon.
     npcKey(npc) {
@@ -651,12 +681,12 @@ export const NpcMethods = {
         return this.softwareKnown(id) ? c.found : c.clue;
     },
 
-    // Map Pins: cycle the CURRENT room's annotation through {none, shape0..shapeN-1}.
-    // Called from the Pause menu ([M]) once the annotation tool is found. Persisted.
-    cycleMapPin() {
+    // Map Pins: cycle a sector's annotation through {none, shape0..shapeN-1}.
+    // Defaults to the current room when called with no argument; Pause Route Map passes cursor key.
+    cycleMapPin(targetKey = null) {
         if (!this.state.unlocked.mapPinsTool) return;
         const shapes = Math.max(1, this.state.unlocked.pinShapes || 1);
-        const key = `${this.worldManager.currentRoomX},${this.worldManager.currentRoomY}`;
+        const key = targetKey || `${this.worldManager.currentRoomX},${this.worldManager.currentRoomY}`;
         const cur = this.mapPins[key];
         // none -> 0 -> 1 -> ... -> shapes-1 -> none
         if (cur === undefined) this.mapPins[key] = 0;
@@ -861,9 +891,10 @@ export const NpcMethods = {
         const g = this.gridSize;
         const lm = this.worldManager.landmarks;
         if (lm.quantcy && rx === lm.quantcy.x && ry === lm.quantcy.y && (u.quantcyPayout || 0) >= 1) {
-            const cx = Math.floor(this.canvas.width / 2 / g) * g;
-            const cy = Math.floor(this.canvas.height / 2 / g) * g;
-            this._seedMotesAround(cx, cy + 3 * g, Math.min(Math.floor(u.quantcyPayout), 12), 'vault');
+            const qNpc = (this.npcs || []).find(n => n.id === 'quantcy');
+            const qx = qNpc ? qNpc.x : Math.floor(this.canvas.width / 2 / g) * g;
+            const qy = qNpc ? qNpc.y + 3 * g : Math.floor(this.canvas.height / 2 / g) * g + 3 * g;
+            this._seedMotesAround(qx, Math.min(this.ringBottom - 2 * g, qy), Math.min(Math.floor(u.quantcyPayout), 12), 'vault');
         }
         if (rx === 5 && ry === 0 && (u.mineStockpile || 0) >= 1) {
             const ax = (this._cols - 6) * g, ay = (this._rows - 6) * g; // by the minegate

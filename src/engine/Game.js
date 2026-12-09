@@ -12,10 +12,10 @@ import { WorldManager } from '../systems/WorldManager.js';
 import { SaveManager } from '../systems/SaveManager.js';
 // Only what the CORE still speaks. The cast's lines left with them when the bump
 // handlers moved to npcs.js and the set-pieces to encounters.js.
-import { TWO_BIT, GATE, ARCHITECT, LOST_VERSE, HEUR, HUSH_INTERCEPT, DENNY_REMATCH,
-         GATE_OVERRIDE, GATE_FINALE, ROM_DOOR_BONK, PORT0_COMPILING,
+import { TWO_BIT, GATE, ARCHITECT, LOST_VERSE, HEUR, HUSH_INTERCEPT, HUSH_STANDBY_LOG, DENNY_REMATCH,
+         GATE_OVERRIDE, GATE_FINALE, ROM_DOOR_BONK, PORT0_COMPILING, HARMONIC_DOOR,
          HYDRATIA_DEATH, INVENTORY_NAMES, UI_MODULES, LOCKED_DOOR, ARCHIVE_LOGS } from '../content/dialogue.js';
-import { SOFTWARE } from '../content/items.js';
+import { SOFTWARE, CADENZA_MODULES, HARMONIC_LOCK_PATTERN } from '../content/items.js';
 import { classifyRoomBeyond } from '../systems/RoomGenerator.js';
 import { EncounterMethods } from './encounters.js';
 import { BootMethods } from './boot.js';
@@ -68,6 +68,14 @@ export class GameEngine {
         // play (go grow / find her lost verse, then return). Arrows fall through to InputHandler
         // for steering; gear taps are already gated to PLAYING, so the tempo stays locked.
         window.addEventListener('keydown', (e) => {
+            if (this.chapter1CompleteOpen) {
+                if (!e.repeat && (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape')) {
+                    this.chapter1CompleteOpen = false;
+                    this.audio.playBeep();
+                }
+                e.stopImmediatePropagation();
+                return;
+            }
             if (this._intakeConfirmPending && this.state.gameState === 'DIALOG') {
                 if (!e.repeat && (e.key === 'Escape' || e.key === 'n' || e.key === 'N')) {
                     this.cancelIntakeConfirm();
@@ -175,6 +183,7 @@ export class GameEngine {
                 if (this.state.gameState === 'PLAYING') {
                     this.deckEditorOpen = false;
                     this.logArchiveOpen = false;
+                    this.pauseMapOpen = false;
                     this.state.gameState = 'PAUSED';
                 } else if (this.state.gameState === 'PAUSED') {
                     if (this.deckEditorOpen) {
@@ -184,6 +193,12 @@ export class GameEngine {
                     }
                     if (this.logArchiveOpen) {
                         this.logArchiveOpen = false;
+                        this.audio.playDoot();
+                        e.stopImmediatePropagation();
+                        return;
+                    }
+                    if (this.pauseMapOpen) {
+                        this.pauseMapOpen = false;
                         this.audio.playDoot();
                         e.stopImmediatePropagation();
                         return;
@@ -257,12 +272,20 @@ export class GameEngine {
                 e.stopImmediatePropagation();
                 return;
             }
+            if (this.pauseMapOpen) {
+                this.handlePauseMapKey(e);
+                e.stopImmediatePropagation();
+                return;
+            }
             if (e.repeat) return; // one press, one save / load / pin (see the Options listener)
             if (this.state.unlocked.saveFunction && (e.key === 's' || e.key === 'S')) this.saveGame();
             else if (this.state.unlocked.saveFunction && (e.key === 'l' || e.key === 'L')) this.loadGame();
-            // Map Pins: [M] marks/cycles the current room's annotation (paused, looking at
-            // the map). Gated on the tool so 'M' stays free before it's found.
-            else if (this.state.unlocked.mapPinsTool && (e.key === 'm' || e.key === 'M')) this.cycleMapPin();
+            // BL-043: [M] opens the interactive Pause Route Map (with cursor + Map Pin markers).
+            else if (this.state.unlocked.mapModule && (e.key === 'm' || e.key === 'M')) this.openPauseMap();
+            else if (this.state.unlocked.mapPinsTool && (e.key === 'm' || e.key === 'M')) {
+                this.flashSave('FIND TOPOLOGY MAP FIRST');
+                this.audio.playDenied();
+            }
             // 2-Bit's installed BATCH COMPILE Deck Viewer & Editor ([D]).
             else if (this.state.unlocked.cardDeckUnlocked && (e.key === 'd' || e.key === 'D')) this.openDeckEditor();
             // BL-029: Collected environmental Lore Logs viewer ([G]).
@@ -427,6 +450,7 @@ export class GameEngine {
             datacache: (npc) => this.npcDataCache(npc),
             uimodule: (npc) => this.npcUiModule(npc),
             software: (npc) => this.npcSoftware(npc),
+            audiomodule: (npc) => this.npcAudioModule(npc),
             card: (npc) => this.npcCard(npc),
             key: (npc) => this.npcKey(npc),
             lorefrag: (npc) => this.npcLoreFrag(npc),
@@ -446,7 +470,7 @@ export class GameEngine {
         };
         // NPC bumps that already carry their own contact sound (a clamp, a scuffle, a
         // pickup beep) skip the generic handshake chirp.
-        this._silentBumps = new Set(['hush', 'datacache', 'gate3', 'gatefinal', 'mapitem', 'lostverse', 'software', 'key']);
+        this._silentBumps = new Set(['hush', 'datacache', 'gate3', 'gatefinal', 'mapitem', 'lostverse', 'software', 'audiomodule', 'key']);
         
         // Initialize Input
         this.input.init(this.gridSize, (consumed, e) => {
@@ -1041,14 +1065,16 @@ export class GameEngine {
             this.narrative.printMessage(ARCHITECT.coilFirst);
         }
 
-        // HUSH's post, entered while it's still ON DUTY: a one-time SYSTEM intercept
-        // (rule 1 — the clamp is telegraphed before it can bite).
+        // HUSH's post: one-time SYSTEM terminal announcements when awake vs parked on standby (BL-038).
         if (this.worldManager.currentRoomX === this.worldManager.landmarks.hush.x
-            && this.worldManager.currentRoomY === this.worldManager.landmarks.hush.y
-            && (this.state.unlocked.musicLayer || 0) < 1
-            && !this.state.unlocked.hushTelegraphed) {
-            this.state.unlocked.hushTelegraphed = true;
-            this.narrative.printMessage(HUSH_INTERCEPT);
+            && this.worldManager.currentRoomY === this.worldManager.landmarks.hush.y) {
+            if ((this.state.unlocked.musicLayer || 0) < 1 && !this.state.unlocked.hushTelegraphed) {
+                this.state.unlocked.hushTelegraphed = true;
+                this.narrative.printMessage(HUSH_INTERCEPT);
+            } else if ((this.state.unlocked.musicLayer || 0) >= 1 && !this.state.unlocked.hushStandbySeen) {
+                this.state.unlocked.hushStandbySeen = true;
+                this.narrative.printMessage(HUSH_STANDBY_LOG);
+            }
         }
 
         // 2-Bit sets up shop the first time you reach Localhost; its dialogue takes
@@ -1526,7 +1552,24 @@ export class GameEngine {
             this.rebound();
             return { stop: true };
         }
-        // ROM-sealed scripted doors (Cache's checkpoint door north out of Cold Storage):
+        // BL-036: HARMONIC LOCK DOOR ({11,4} -> {11,5}) — only opens when Cadenza's
+        // Studio 07 Soundboard broadcasts the exact non-default Lullaby Calibration pattern.
+        if (isWeakPoint && this.worldManager.isHarmonicDoor && this.worldManager.isHarmonicDoor(rx, ry, directionStr)) {
+            if (this.isHarmonicPatternMatched()) {
+                this.state.unlocked.harmonicVaultOpened = true;
+                this.worldManager.breakWall(rx, ry, directionStr);
+                this.audio.playMaterialize();
+                this.narrative.printMessage(HARMONIC_DOOR.opened);
+                this.shiftScreen(dx, dy);
+                return { stop: false, shifted: true, dx, dy };
+            }
+            const aligned = this.harmonicMatchCount();
+            if (!this._wallBonking) {
+                this.narrative.printMessage(HARMONIC_DOOR.refused.replace('{N}', String(aligned)));
+            }
+            this.rebound();
+            return { stop: true };
+        }
         // a real doorway that ramming can NEVER crack — a harmless bonk, whatever your
         // gear. Only Cache's script opens it. Non-lethal: it's her door, not a trap.
         if (isWeakPoint && this.worldManager.isRomSealed(rx, ry, directionStr)) {
@@ -1597,6 +1640,13 @@ export class GameEngine {
             const g = this.gridSize;
             const mid = Math.floor(dim / 2 / g) * g;
             if (newHeadX >= mid - 2 * g && newHeadX <= mid + 2 * g) {
+                // BL-044: Touching Port 0 OR Gate during the live {5,-5} fight triggers the paradox climax!
+                const liveGate = !this.state.unlocked.finaleDone
+                    && (this.npcs || []).find(n => n.id === 'gatefinal');
+                if (liveGate) {
+                    this._finaleParadox(liveGate);
+                    return { stop: true };
+                }
                 if (!this._wallBonking) {
                     this.audio.playDenied();
                     if (this.state.unlocked.finaleDone) this.narrative.printMessage(PORT0_COMPILING);
@@ -1833,7 +1883,7 @@ export class GameEngine {
         }
         this._wasTextFrozen = textFrozen;
 
-        if (this.optionsOpen) return; // the Options overlay freezes the sim while open
+        if (this.optionsOpen || this.chapter1CompleteOpen) return; // modal overlays freeze the sim while open
 
         if (this.state.gameState === 'CARDS') {
             this.updateCardMatch(dt);
@@ -1961,6 +2011,18 @@ export class GameEngine {
                     // into it (then the off-canvas crossBorder above handles the crossing).
                     if (this._ringGuard(newHeadX, newHeadY)) return false;
                 }
+            }
+
+            // BL-039: Dormant HUSH is a solid parked chassis — bonk one cell out instead of clipping through it.
+            const parkedHush = (this.npcs || []).find(n => n.id === 'hush'
+                && (n.dormant || (this.state.unlocked.musicLayer || 0) >= 1)
+                && n.x === newHeadX && n.y === newHeadY);
+            if (parkedHush) {
+                if (!this._wallBonking) this.audio.playDenied();
+                this._wallBonking = true;
+                this.gear = 0;
+                this.speed = this.baseSpeed;
+                return false;
             }
 
             const alive = this.snake.move(
@@ -2186,6 +2248,10 @@ export class GameEngine {
         for (const id of (u.softwareFound || [])) {
             if (SOFTWARE[id] && !this.softwareInstalled(id)) cargo.push({ kind: 'software', id });
         }
+        const fittedAudio = new Set(u.cadenzaModulesFitted || []);
+        for (const id of (u.cadenzaModulesFound || [])) {
+            if (CADENZA_MODULES[id] && !fittedAudio.has(id)) cargo.push({ kind: 'audiomodule', id });
+        }
         if (!cargo.length) return [];
 
         const g = this.gridSize;
@@ -2221,6 +2287,159 @@ export class GameEngine {
             out.push({ kind: cargo[i].kind, x: picked.x, y: picked.y });
         }
         return out;
+    }
+
+    // BL-034: Only display post-text steering prompt triangles in directions the head can legally enter.
+    getLegalTextHoldDirs() {
+        if (!this.snake || !this.snake.body || !this.snake.body.length) return [];
+        const g = this.gridSize;
+        const hx = this.snake.head.x, hy = this.snake.head.y;
+        const cur = this.input.direction;
+        const u = this.state.unlocked;
+        const rx = this.worldManager.currentRoomX, ry = this.worldManager.currentRoomY;
+        const bodyCount = this.pendingUnfold > 0 ? this.snake.body.length : Math.max(0, this.snake.body.length - 1);
+        const bodySlice = this.snake.body.slice(0, bodyCount);
+        const finaleWalls = this._finale ? this._finaleWallCells() : [];
+        const heurBricks = (this.heur && this.heur.bricks) ? this.heur.bricks.filter(b => !(b.forming > 0)) : [];
+
+        const candidates = [
+            ['up', 0, -g],
+            ['down', 0, g],
+            ['left', -g, 0],
+            ['right', g, 0],
+        ];
+        const legal = [];
+        for (const [name, dx, dy] of candidates) {
+            if ((cur.x !== 0 || cur.y !== 0) && dx === -cur.x && dy === -cur.y) continue;
+            if (cur.x === 0 && cur.y === 0 && this.snake.body.length >= 2) {
+                const neck = this.snake.body[1];
+                if (neck.x === hx + dx && neck.y === hy + dy) continue;
+            }
+            const nx = hx + dx, ny = hy + dy;
+            if (bodySlice.some(s => s.x === nx && s.y === ny)) continue;
+            if ((this.obstacles || []).some(o => o.x === nx && o.y === ny)) continue;
+            if ((this.stamps || []).some(s => s.x === nx && s.y === ny)) continue;
+            if ((this._gate3Blocks || []).some(b => b.x === nx && b.y === ny)) continue;
+            if (finaleWalls.some(b => b.x === nx && b.y === ny)) continue;
+            if (heurBricks.some(b => nx >= b.c * g && nx < (b.c + (b.w || 1)) * g
+                && ny >= b.r * g && ny < (b.r + (b.h || 1)) * g)) continue;
+            if ((this.npcs || []).some(n => n.id === 'hush'
+                && (n.dormant || (u.musicLayer || 0) >= 1) && n.x === nx && n.y === ny)) continue;
+
+            if (u.borders && (nx < this.ringLeft || nx >= this.ringRight || ny < this.ringTop || ny >= this.ringBottom)) {
+                const side = nx < this.ringLeft ? 'left' : nx >= this.ringRight ? 'right' : ny < this.ringTop ? 'up' : 'down';
+                const mid = Math.floor(this.canvas.width / 2 / g) * g;
+                const livePort0 = rx === 5 && ry === -5 && side === 'up' && !u.finaleDone
+                    && nx >= mid - 2 * g && nx <= mid + 2 * g;
+                if (!livePort0) {
+                    if (this.heur && side !== this.heur.goal) continue;
+                    const wp = this.worldManager.getWeakPoint(rx, ry, side);
+                    const coord = (side === 'up' || side === 'down') ? nx : ny;
+                    const inDoor = !!(wp && coord >= wp.start && coord <= wp.end);
+                    if (!inDoor) continue;
+                    const broken = this.worldManager.isWallBroken(rx, ry, side);
+                    const canKey = !broken && this.worldManager.isLocked(rx, ry, side) && (u.keys || 0) > 0;
+                    const canHarmonic = !broken && this.worldManager.isHarmonicDoor
+                        && this.worldManager.isHarmonicDoor(rx, ry, side)
+                        && this.isHarmonicPatternMatched && this.isHarmonicPatternMatched();
+                    const canRam = !broken && this.gear >= 3
+                        && !this.worldManager.isLocked(rx, ry, side)
+                        && !this.worldManager.isRomSealed(rx, ry, side)
+                        && !(this.worldManager.isHarmonicDoor && this.worldManager.isHarmonicDoor(rx, ry, side));
+                    if (!broken && !canKey && !canHarmonic && !canRam) continue;
+                }
+            }
+            legal.push(name);
+        }
+        return legal;
+    }
+
+    // BL-036: Count how many of the 3 non-default Harmonic Lock parameters currently match.
+    harmonicMatchCount() {
+        const u = this.state.unlocked;
+        if (!u.encoreComplete) return 0;
+        const fitted = new Set(u.cadenzaModulesFitted || []);
+        let matched = 0;
+        if (fitted.has('stemFader') && u.musicStemMode === HARMONIC_LOCK_PATTERN.stemMode) matched++;
+        if (fitted.has('synthPatch') && u.musicTimbre === HARMONIC_LOCK_PATTERN.timbre) matched++;
+        if (fitted.has('mixKnob') && u.musicMixMode === HARMONIC_LOCK_PATTERN.mixMode) matched++;
+        return matched;
+    }
+
+    isHarmonicPatternMatched() {
+        return this.harmonicMatchCount() === 3;
+    }
+
+    // BL-043: Interactive Pause-Menu Route Map & Marker Placer ([ESC] -> [M]).
+    openPauseMap() {
+        if (!this.state.unlocked.mapModule) return;
+        this.pauseMapOpen = true;
+        this.pauseMapCursor = {
+            x: this.worldManager.currentRoomX,
+            y: this.worldManager.currentRoomY,
+        };
+        this.pauseMapMsg = '';
+        this.audio.playBeep();
+    }
+
+    handlePauseMapKey(e) {
+        if (!this.pauseMapOpen) return;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+            e.preventDefault();
+        }
+        if (e.repeat && (e.key === ' ' || e.key === 'Enter' || e.key === 'm' || e.key === 'M')) return;
+        if (e.key === 'm' || e.key === 'M') {
+            this.pauseMapOpen = false;
+            this.audio.playDoot();
+            return;
+        }
+        const b = this.worldManager.bounds || { minX: 0, maxX: 11, minY: -5, maxY: 5 };
+        const cur = this.pauseMapCursor || { x: this.worldManager.currentRoomX, y: this.worldManager.currentRoomY };
+        let dx = 0, dy = 0;
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dx = -1;
+        else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dx = 1;
+        else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') dy = -1;
+        else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dy = 1;
+        if (dx !== 0 || dy !== 0) {
+            this.pauseMapCursor = {
+                x: Math.max(b.minX, Math.min(b.maxX, cur.x + dx)),
+                y: Math.max(b.minY, Math.min(b.maxY, cur.y + dy)),
+            };
+            this.pauseMapMsg = '';
+            this.audio.playBeep();
+            return;
+        }
+        if (e.key === 'c' || e.key === 'C') {
+            this.pauseMapCursor = { x: this.worldManager.currentRoomX, y: this.worldManager.currentRoomY };
+            this.pauseMapMsg = 'CENTERED ON CURRENT SECTOR';
+            this.audio.playBeep();
+            return;
+        }
+        const cKey = `${cur.x},${cur.y}`;
+        const visited = new Set([...(this.state.unlocked.visitedRooms || []), ...Object.keys(this.worldManager.rooms || {})]);
+        if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'x' || e.key === 'X') {
+            if (this.mapPins[cKey] !== undefined) {
+                delete this.mapPins[cKey];
+                this.pauseMapMsg = 'CLEARED SECTOR MARKER';
+                this.audio.playDoot();
+            }
+            return;
+        }
+        if (e.key === ' ' || e.key === 'Enter' || e.key === 'p' || e.key === 'P') {
+            if (!this.state.unlocked.mapPinsTool) {
+                this.pauseMapMsg = 'FIND MAP PINS IN WILDS TO PLACE MARKERS';
+                this.audio.playDenied();
+                return;
+            }
+            if (!visited.has(cKey)) {
+                this.pauseMapMsg = 'VISIT SECTOR FIRST TO STAMP A MARKER';
+                this.audio.playDenied();
+                return;
+            }
+            this.cycleMapPin(cKey);
+            const st = this.mapPins[cKey];
+            this.pauseMapMsg = st === undefined ? 'MARKER CLEARED' : `STAMPED MARKER SHAPE ${st + 1}`;
+        }
     }
 
     // Spawn a short-lived burst of particles from each shed segment's cell.
@@ -2776,6 +2995,8 @@ export class GameEngine {
         this._shakeMs = 0;          // no impact rattle survives its impact
         this._auditionLayer = null; // the M-key music preview re-syncs on any reset
         this._textHold = false;     // the post-text hold (input.reset covers the rest)
+        this.chapter1CompleteOpen = false;
+        this.pauseMapOpen = false;
         this.gearInstall = null;    // 2-Bit's gearbox beat must never outlive its scene
         this._intakeRead = new Set(); // the intake buildings' one-read-per-contact latch
         this._mineTimer = 0;
@@ -3042,7 +3263,10 @@ export class GameEngine {
         this.state.biteIndex = this.biteIndex; // which segment wears 2-Bit's face
         this.state.refugeeIndex = this.refugeeIndex; // which segment wears the refugee's
         this.state.towedCargo = this.getTowedCargoRenderState(); // BL-026: Keys & unfitted Disks trailing tail
-        this.state.textHold = !!(this._textHold && this.state.gameState === 'PLAYING' && !this.optionsOpen && !(this.narrative && (this.narrative.isPrinting || this.narrative.awaitingRelease)));
+        this.state.harmonicMatch = this.harmonicMatchCount();    // BL-036: 0..3 live harmonic lock pips
+        const holdOn = !!(this._textHold && this.state.gameState === 'PLAYING' && !this.optionsOpen && !(this.narrative && (this.narrative.isPrinting || this.narrative.awaitingRelease)));
+        this.state.textHold = holdOn;
+        this.state.textHoldDirs = holdOn ? this.getLegalTextHoldDirs() : [];
         this.state.bursts = this.bursts;       // shed-segment particles for the Renderer
         this.state.dataMotes = this.dataMotes; // Cache's spare-data pile in the Hub
         this.state.deathCode = this.deathCode; // the CACHE puzzle buffer, shown on the death screen
@@ -3119,10 +3343,21 @@ export class GameEngine {
         this.state.logArchive = (this.state.gameState === 'PAUSED' && this.logArchiveOpen)
             ? { entries: foundEntries, total: totalLogs, index: this.logArchiveIndex }
             : null;
+        this.state.pauseMap = (this.state.gameState === 'PAUSED' && this.pauseMapOpen)
+            ? { cursor: this.pauseMapCursor || { x: this.worldManager.currentRoomX, y: this.worldManager.currentRoomY }, msg: this.pauseMapMsg || '' }
+            : null;
         this.state.cardMatch = this.state.gameState === 'CARDS' ? this.getCardMatchRenderState() : null;
         this.state.mineBeat = this._mineBeat || 0; // visual twin of Localhost's mine piston pulse
         this.state.reduceMotion = this.settings.reduceMotion; // Renderer dampens pulses/blinks
         this.state.options = this.optionsOpen ? { index: this.optionsIndex, settings: this.settings } : null;
+        this.state.chapter1Complete = this.chapter1CompleteOpen ? {
+            walls: this.worldManager.brokenWalls.size,
+            upgrades: this.countMods(),
+            logs: (this.state.unlocked.logsFound || []).length,
+            totalLogs: Object.keys(ARCHIVE_LOGS).length,
+            freed: this.state.unlocked.refugeesFreed || 0,
+            mined: this.state.unlocked.refugeesMined || 0,
+        } : null;
         this.state.encore = (this.state.gameState === 'ENCORE' && this.encore) ? this.getEncoreRenderState() : null;
         this.state.heur = this.heur ? this.getHeurRenderState() : null;
         this.state.headCell = { x: this.snake.head.x, y: this.snake.head.y }; // Heur read-head warning outline

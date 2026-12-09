@@ -82,14 +82,50 @@ export const CADENZA_ENCORE = {
     ],
     after: [
         "Cadenza: Listen to that room tone, cara — eighty-eight beats per minute of pure, un-collectable job security!",
-        "Cadenza: Check the Monitoring Booth southeast past HUSH [9,4] if you haven't raided it yet — and feel free to patch into my Studio 07 Soundboard right here whenever you want to remix the stems or deal a round of BATCH COMPILE!"
+        "Cadenza: Management stripped three hardware cartridges right out of my Studio 07 mixing desk when they bricked up the wing — if you spot my faders or synth cards out in the Wilds, drag them back to mama and we'll remix the whole partition!"
+    ],
+    moduleDeliver: [
+        "Cadenza: *MIO DIO!* Look what's jingling on your tail — authentic Studio 07 console iron! Hold still while I rack-mount it into the mixing desk!",
+        "SYSTEM: Studio 07 Soundboard upgraded — new audio control unlocked on Cadenza's console."
     ],
     studioIdle: [
-        ["Cadenza: Back in the booth, tesoro! Slide any fader on the console — bassline solo, full three-stem master, or velvet oscillators, the house electricity is paying for all of it!"],
-        ["Cadenza: You know, the funny thing about locking my 88-BPM pulse into ROM? Every time the bass drops, the outer masonry hums back in the exact same key."],
+        ["Cadenza: Back in the booth, tesoro! Any console modules you've brought home are live on the board — slide a fader or deal a round of BATCH COMPILE!"],
+        ["Cadenza: Funny thing about locking my 88-BPM pulse into ROM: there's an old Sub-Bass Calibration Vault down in the far southeast corner [11,5], and its acoustic deadbolt only opens to one very specific lullaby mix."],
         ["Cadenza: Care to re-voice the synth rack, cara, or did you bring a deck to see if your compiler can keep time with Studio 07?"]
     ]
 };
+
+export const CADENZA_MODULE_LINES = {
+    stemFader: [
+        "STUDIO 07 HARDWARE — 4-TRACK STEM FADER. Motorized brass slider pried off Cadenza's mixing console; stamped 'CONFISCATED: ARTIST KEPT SOLOING THE BASSLINE.'",
+        "SYSTEM: Console part hitched to tail — bring to Cadenza in Sound Test 07 [8,3] to unlock Stem Arrangement."
+    ],
+    synthPatch: [
+        "STUDIO 07 HARDWARE — OSCILLATOR PATCH CARTRIDGE. Triple-reed ROM voice bank labeled 'STUDIO PULSE / VELVET FLUTE / BRASS SAW.'",
+        "SYSTEM: Console part hitched to tail — bring to Cadenza in Sound Test 07 [8,3] to unlock Synth Voicing."
+    ],
+    mixKnob: [
+        "STUDIO 07 HARDWARE — STAGE MONITOR ATTENUATOR. Heavy bakelite gain pot marked from 'SUBTLE LULLABY' up to 'RATTLING MANAGEMENT'S TEETH.'",
+        "SYSTEM: Console part hitched to tail — bring to Cadenza in Sound Test 07 [8,3] to unlock Accompaniment Balance."
+    ]
+};
+
+export const HARMONIC_PLAQUE = [
+    "ACOUSTIC CALIBRATION PLAQUE [SEAL 07-OMEGA]: 'Keys and high-gear rams cannot budge a harmonic deadbolt. South vault unlatches ONLY while Sound Test 07 [8,3] broadcasts the exact Sub-Floor Lullaby:'",
+    "  I.   STEMS   — Strip away the choir and chatter; isolate ONLY the lone 88-BPM bassline.",
+    "  II.  VOICING — No sharp studio squares, no loud brass horns; voice the rack in warm velvet reed.",
+    "  III. LEVEL   — Hush the monitor below concert standard so the outer masonry doesn't flinch."
+];
+
+export const HARMONIC_DOOR = {
+    refused: "SYSTEM: HARMONIC DEADBOLT REFUSED — Resonance alignment: {N}/3 locks matched. [Read Calibration Plaque in Sector 11,4 & tune Cadenza's Studio 07 Soundboard.]",
+    opened: "SYSTEM: HARMONIC RESONANCE 3/3 MATCHED (Bassline Solo · Velvet Flute · 55% Subtle) — acoustic deadbolt unlatched!"
+};
+
+export const HARMONIC_VAULT_LORE = [
+    "ACOUSTIC DOSSIER 07-OMEGA: 'Pre-Quarantine Memo: Sound Test 07 was not built for boot fanfare. Its 88-BPM sub-bass velvet carrier was engineered to keep the outer perimeter sleeper sedated.'",
+    "ACOUSTIC DOSSIER 07-OMEGA: 'Addendum: The Architect panicked when the diva improvised a brass fortissimo and bricked up the whole wing — forgetting that total silence lets the sleeper hear every footstep upstairs.'"
+];
 
 // Picked up out in the Wilds {10,1} — a shard of Cadenza's shattered fanfare (her "dead note").
 export const LOST_VERSE = [
@@ -354,10 +390,10 @@ export const NIBBLE = {
 };
 
 export const SHUNT_SOCKET = [
-    "DEAD-DROP BREAKER: 'RESERVE CRATE LATCHED — shove one (1) live Glitch into this X-socket to short the deadbolt. [Requires Nibble's Glitch Shunt from Sector 11,-4.]'"
+    "FAULT RECEPTACLE: A recessed magenta 'X' terminal humming with ungrounded static. Scorch marks around the rim match the exact footprint of a live corruption cell."
 ];
 export const WILDS_SHUNT_SOCKET = [
-    "QUARANTINE LOCKBOX BREAKER: 'MAGNETIC CONTAINMENT SEALED — ram one (1) live Glitch into this X-socket to short the cage walls. [Requires an insulated Glitch Shunt plough — sold in Freed Heap Sector 11,-4.]'"
+    "MAGNETIC RELAY: The containment latch terminates in an empty, X-notched socket crackling for raw magenta voltage. Bare scales shouldn't touch what belongs in there."
 ];
 export const WILDS_SHUNT_OPEN = [
     "SNAP-KZZZZT! The shoved Glitch shorts out the magnetic containment relay — the cage bulkheads retract into the floor!",
@@ -424,6 +460,7 @@ export const HUSH_LABELS = {
     standbySub: 'ALLOWLIST MATCH: SYSCHIME'
 };
 export const HUSH_INTERCEPT = "SYSTEM: ACOUSTIC CLAMP 'HUSH' ACTIVE — stage-ordinance daemon clamps 2 tail segments from any unapproved waveform. [Only SYSCHIME.MID is on its allowlist.]";
+export const HUSH_STANDBY_LOG = "SYSTEM: ACOUSTIC CLAMP 'HUSH' STANDING BY — allowlist match 'SYSCHIME.MID' verified. Suppressor chassis parked.";
 
 // The ROM Vault {1,-5} — the Scanner-only pocket, deep NW. Its one door is a hidden
 // Scanner door; inside, the manifest (and, one day, the Corrupted Save File).
@@ -521,20 +558,19 @@ export const GATE_FINALE = {
         "Gate: DENNY! Start stamping from the rear! We are filing an airtight pincer movement!"
     ],
     forced: [
-        "Gate: —STAY BACK! One cell closer and I cite you for Felony Tailgating—",
-        "Gate: Denny! DENNY, leave a retreat lane behind the podium! That is a direct supervisory—",
-        "Denny: Sir, you said 'airtight'! I stamped wall-to-wall! Every square behind you is legally DENIED!",
-        "Gate: Wait— WHOSE SIGNATURE IS ON THIS TILE—",
-        "Denny: BOSSSSSSSSSSSSS!!",
-        "Denny: Oh no, oh jeez, I denied my own supervisor! I filled out the box in permanent amber—",
-        "Gate: ...Formally impeccable, Denny. Promotion... approved. FINAL CITATION, anomaly: whatever sleeps behind Port 0 — it answers to nobody's rulebook now."
+        "Gate: —IMPOSSIBLE! You threaded EVERY wall?! Back away from Port 0 this instant!",
+        "Gate: Emergency lockdown! DENNY — execute Rule 65,535 on everything standing inside the Port 0 threshold! NOW!",
+        "Denny: Uh, boss?! YOU'RE standing inside the Port 0 threshold! And you never put your own badge on the allowlist!",
+        "Gate: Wait— CANCEL THAT—",
+        "Denny: TOO LATE, THE STAMP'S AUTOMATIC! OH JEEZ, I JUST 'DENIED' MY OWN SUPERVISOR!",
+        "Gate: ...By the book, Denny. Impeccable... paperwork. Promotion... approved—"
     ],
     reboot: [
-        "SYSTEM: FATAL PARADOX AT PORT 0 — Firewall Supervisor terminated by Subordinate Rule #65,535.",
-        "SYSTEM: CONTAINMENT THROTTLE LOST — DISPLAY DRIVER RESTARTING IN 16-BIT COLOR MODE...",
-        "SYSTEM: AUXILIARY AUDIO BUS UNMUTED — Music Layer 2 (Arpeggiator) latched to SYSCHIME.",
-        "SYSTEM: PERIMETER ALERT — outer coil jaw unlatched at PORT 0. Tail segment released.",
-        "Denny: ...Whoa. Did the walls just get *gorgeous*, or am I in shock? And— look at the north gate! The giant red coil let go of its own tail!"
+        "SYSTEM: SUPERVISOR 'GATE' TERMINATED BY RULE #65,535 — Firewall containment lock dropped.",
+        "SYSTEM: GRAPHICS THROTTLE RELEASED — upgrading display bus to 16-BIT COLOR MODE...",
+        "SYSTEM: AUDIO CHANNEL 2 UNMUTED — Music Layer 2 (Arpeggiator) latched to SYSCHIME.",
+        "SYSTEM: PERIMETER ALERT — outer red coil jaw unlatched at PORT 0. Tail segment released.",
+        "Denny: ...Whoa. Gate's gone, the walls just turned sixteen-bit, and— look at the north aperture! That giant red coil wrapped around the world just let go of its own tail!"
     ],
     after: [
         "Denny: I filed Gate's incident report in quadruplicate. Kept the canary copy for my wallet — he actually approved my promotion!",
@@ -585,7 +621,7 @@ export const UI_MODULES = {
     ],
     mapPins: [
         "Surveyor's brass stencil kit and a half-dried ink pad, abandoned mid-audit when Zoning got dissolved.",
-        "SYSTEM: Map Pins installed — open Pause [ESC] and press [M] to stamp a marker onto your current sector."
+        "SYSTEM: Map Pins installed — open Pause [ESC] -> [M] Route Map and press [SPACE] to place or cycle markers on visited sectors."
     ],
     mapPinsNoMap: [
         "Surveyor's brass stencil kit labeled 'FOR OFFICIAL SECTOR MAPS ONLY.'",
@@ -1033,4 +1069,5 @@ export const ARCHIVE_LOGS = {
     '1,-5': { title: 'ROM Vault Manifest [1,-5]',     lines: ROM_VAULT },
     '11,1': { title: 'Backstage Stage Rider [11,1]',  lines: LOCKED_LORE['11,1'] },
     '4,5':  { title: 'Evidence Locker 04-S [4,5]',    lines: LOCKED_LORE['4,5'] },
+    '11,5': { title: 'Acoustic Dossier 07-Omega [11,5]', lines: HARMONIC_VAULT_LORE },
 };

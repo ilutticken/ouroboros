@@ -43,6 +43,7 @@ export class StateManager {
             // moving on YOUR move-tick. One-way; never turns back off.
             motionCarried: false,
             hushTelegraphed: false,    // the one-time SYSTEM intercept on first entering HUSH's post awake
+            hushStandbySeen: false,    // BL-038: one-time SYSTEM terminal announcement on entering HUSH's post asleep
             coilSeen: false,           // the Architect's one-time log on first reaching a boundary (coil) room
             // Beat 6+ — Nibble's black market and the corruption-handling capability.
             nibbleMet: false,          // bumped Nibble at her deep-Wilds stall
@@ -112,9 +113,13 @@ export class StateManager {
             // --- CADENZA STUDIO 07 SOUNDBOARD (BL-030: post-Encore mixer) --------------
             cadenzaAfterSeen: false,   // first post-Encore remark played; opens Soundboard
             cadenzaIdle: 0,            // rotating Studio 07 booth greetings
+            cadenzaModulesFound: [],   // BL-035: Studio 07 hardware modules picked up in the Wilds
+            cadenzaModulesFitted: [],  // BL-035: Studio 07 hardware modules delivered to Cadenza
             musicStemMode: 0,          // 0=Unlocked Mix, 1=Bassline Solo, 2=Full 3-Stem Master, 3=Groove Muted
             musicTimbre: 'studio',     // 'studio' | 'velvet' | 'brass'
             musicMixMode: 0,           // 0=100% Standard, 1=135% Front-Row, 2=55% Backstage
+            harmonicVaultOpened: false,// BL-036: {11,5} Harmonic Lock Chamber unsealed via exact sound pattern
+            finaleScreenSeen: false,   // BL-045: full-screen Chapter 1 thank-you screen shown
             shuntPuzzlesSolved: [],    // BL-033: 'x,y' sector keys of unlatched Wilds Glitch Shunt breakers
             // --- THE REFUGEE ECONOMY (Localhost starts empty; the Wilds hold its people) -
             refugeesFreed: 0,          // delivered to THE COMMONS — repopulate the town, boost Quantcy

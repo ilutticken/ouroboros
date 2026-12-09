@@ -1,5 +1,5 @@
 import { HUSH_LABELS } from '../content/dialogue.js';
-import { SOFTWARE, KEY_ROOMS } from '../content/items.js';
+import { SOFTWARE, KEY_ROOMS, CADENZA_MODULES } from '../content/items.js';
 import { REFUGEE_ROOMS } from '../systems/RoomGenerator.js';
 import { drawCardMatch, drawDeckEditor, drawLogArchive } from './CardRenderer.js';
 
@@ -181,6 +181,33 @@ export class Renderer {
                         for (const t of [0.15, 0.85]) {                   // two rivets
                             const bx = horizontal ? lx + lw * t : kx, by = horizontal ? ky : ly + lh * t;
                             this.ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
+                        }
+                        continue;
+                    }
+                    // BL-036: HARMONIC LOCK DOOR — acoustic resonance plate with 3 live lock pips (§2.6).
+                    if (worldManager.isHarmonicDoor && worldManager.isHarmonicDoor(rx, ry, dir)) {
+                        const [hx0, hy0, hw, hh] = gapRect(dir, wp, wallThickness + 4);
+                        const aligned = state.harmonicMatch || 0;
+                        const col = aligned >= 3 ? '#7ef7b8' : '#ff66cc';
+                        this.ctx.shadowBlur = 0;
+                        this.ctx.fillStyle = '#24081c';
+                        this.ctx.fillRect(hx0, hy0, hw, hh);
+                        this.ctx.strokeStyle = col;
+                        this.ctx.lineWidth = 2;
+                        this.ctx.strokeRect(hx0 + 1, hy0 + 1, hw - 2, hh - 2);
+                        const mx = hx0 + hw / 2, my = hy0 + hh / 2;
+                        const horizontal = (dir === 'up' || dir === 'down');
+                        for (let p = 0; p < 3; p++) {
+                            const off = (p - 1) * 14;
+                            const px = horizontal ? mx + off : mx;
+                            const py = horizontal ? my : my + off;
+                            if (p < aligned) {
+                                this.ctx.fillStyle = col;
+                                this.ctx.fillRect(px - 3, py - 3, 6, 6);
+                            } else {
+                                this.ctx.strokeStyle = col;
+                                this.ctx.strokeRect(px - 3, py - 3, 6, 6);
+                            }
                         }
                         continue;
                     }
@@ -467,6 +494,9 @@ export class Renderer {
                 } else if (npc.id === 'software') {
                     this.ctx.fillStyle = '#8dff7a'; // an INSTALL DISK — 2-Bit's green, paler: his kind of thing, not him
                     this.ctx.shadowColor = '#8dff7a';
+                } else if (npc.id === 'audiomodule') {
+                    this.ctx.fillStyle = '#ff66cc'; // BL-035: Studio 07 Soundboard console cartridge
+                    this.ctx.shadowColor = '#ffe08a';
                 } else if (npc.id === 'card') {
                     this.ctx.fillStyle = '#ffd866'; // a BATCH COMPILE punch-card / ROM slip
                     this.ctx.shadowColor = '#ffd866';
@@ -524,10 +554,7 @@ export class Renderer {
                 this.drawNpcFeatures(npc, state); // little 8-bit face/glyph so they aren't plain dots
                 this.ctx.globalAlpha = 1; // reset after a possibly-faded apparition
             }
-            // HUSH's process-status label (≥16px, the deaf-legible half of its state):
-            // ON DUTY while it hunts, STANDING BY once the Locked Groove is its lullaby.
-            const hush = npcs.find(n => n.id === 'hush');
-            if (hush) this.drawHushLabel(hush, state);
+            // (BL-038: HUSH's status moved off the playfield canvas into #boss-status + #narrative-terminal.)
         }
 
         // Draw Snake
@@ -551,8 +578,14 @@ export class Renderer {
             }
             this.ctx.fillRect(...this._cellRect(segment.x, segment.y, 1, bordersOn));
             // The worm's head has no eyes (it's not a packet); passengers keep theirs.
-            if (isBite) this.drawEyes(segment.x, segment.y, '#003b00');
-            else if (isRefugee) {
+            if (isBite) {
+                // BL-042: 2-Bit's broker visor + chipped corner + antenna even while riding tail
+                this.ctx.fillStyle = '#002a14';
+                this.ctx.fillRect(segment.x + 3, segment.y + Math.floor(this.gridSize * 0.32), this.gridSize - 6, 4);
+                this.ctx.fillStyle = '#7ef7b8';
+                this.ctx.fillRect(segment.x + 4, segment.y + Math.floor(this.gridSize * 0.35), 4, 2);
+                this.ctx.fillRect(segment.x + this.gridSize - 8, segment.y + Math.floor(this.gridSize * 0.35), 4, 2);
+            } else if (isRefugee) {
                 this.drawEyes(segment.x, segment.y, '#0a1a0a');
                 // the bindle — they're still packed, even mid-ride
                 this.ctx.fillStyle = '#0a1a0a';
@@ -584,15 +617,20 @@ export class Renderer {
                     this.ctx.fillStyle = '#8dff7a';
                     this.ctx.fillRect(...this._cellRect(c.x, c.y, 3, bordersOn));
                     this.drawNpcFeatures({ id: 'software', x: c.x, y: c.y }, state);
+                } else if (c.kind === 'audiomodule') {
+                    this.ctx.fillStyle = '#ff66cc';
+                    this.ctx.fillRect(...this._cellRect(c.x, c.y, 3, bordersOn));
+                    this.drawNpcFeatures({ id: 'audiomodule', x: c.x, y: c.y }, state);
                 }
             }
             this.ctx.restore();
         }
 
-        // BL-020: Blinking directional triangles around the head when frozen waiting for steering input.
+        // BL-020 / BL-034: Blinking directional triangles around the head, ONLY in legal move directions.
         if (state.textHold && snake.body.length > 0) {
+            const dirs = Array.isArray(state.textHoldDirs) ? state.textHoldDirs : ['up', 'down', 'left', 'right'];
             const showHold = rm ? true : Math.floor(Date.now() / 320) % 2 === 0;
-            if (showHold) {
+            if (showHold && dirs.length > 0) {
                 const g = this.gridSize;
                 const hx = snake.head.x + g / 2, hy = snake.head.y + g / 2;
                 const dist = g / 2 + 5;
@@ -600,14 +638,15 @@ export class Renderer {
                 this.ctx.save();
                 this.ctx.shadowBlur = 0;
                 this.ctx.fillStyle = '#00ffcc';
-                // Up, Down, Left, Right outward arrowheads
-                const tris = [
-                    [[hx, hy - dist - sz], [hx - sz, hy - dist + 1], [hx + sz, hy - dist + 1]],
-                    [[hx, hy + dist + sz], [hx - sz, hy + dist - 1], [hx + sz, hy + dist - 1]],
-                    [[hx - dist - sz, hy], [hx - dist + 1, hy - sz], [hx - dist + 1, hy + sz]],
-                    [[hx + dist + sz, hy], [hx + dist - 1, hy - sz], [hx + dist - 1, hy + sz]],
-                ];
-                for (const pts of tris) {
+                const triByDir = {
+                    up:    [[hx, hy - dist - sz], [hx - sz, hy - dist + 1], [hx + sz, hy - dist + 1]],
+                    down:  [[hx, hy + dist + sz], [hx - sz, hy + dist - 1], [hx + sz, hy + dist - 1]],
+                    left:  [[hx - dist - sz, hy], [hx - dist + 1, hy - sz], [hx - dist + 1, hy + sz]],
+                    right: [[hx + dist + sz, hy], [hx + dist - 1, hy - sz], [hx + dist - 1, hy + sz]],
+                };
+                for (const dirName of dirs) {
+                    const pts = triByDir[dirName];
+                    if (!pts) continue;
                     this.ctx.beginPath();
                     this.ctx.moveTo(pts[0][0], pts[0][1]);
                     this.ctx.lineTo(pts[1][0], pts[1][1]);
@@ -665,11 +704,13 @@ export class Renderer {
         // 2-Bit fitting the gearbox (over the room, under the overlays).
         this.drawGearInstall(state, rm);
 
-        // Pause Overlay (or installed [D] Deck Editor / [G] Archived Logs sub-screens)
+        // Pause Overlay (or installed [D] Deck Editor / [G] Archived Logs / [M] Route Map sub-screens)
         if (state.gameState === 'PAUSED' && !state.isSuspended && state.deckEditor) {
             drawDeckEditor(this.ctx, this.canvas, state.deckEditor, rm);
         } else if (state.gameState === 'PAUSED' && !state.isSuspended && state.logArchive) {
             drawLogArchive(this.ctx, this.canvas, state.logArchive);
+        } else if (state.gameState === 'PAUSED' && !state.isSuspended && state.pauseMap) {
+            this.drawPauseMap(worldManager, state);
         } else if (state.isSuspended || state.gameState === 'PAUSED') {
             this.ctx.fillStyle = '#000000';
             this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -714,13 +755,15 @@ export class Renderer {
                 this.ctx.font = '16px "Press Start 2P", monospace';
                 this.ctx.fillText(state.saveFlash, this.canvas.width / 2, this.canvas.height / 2 + 66);
             }
-            // Map Pins tool: mark the current room (shows the current room's pin state).
-            if (state.gameState === 'PAUSED' && !state.isSuspended && state.unlocked && state.unlocked.mapPinsTool) {
-                const cur = state.mapPins ? state.mapPins[`${state.roomX},${state.roomY}`] : undefined;
-                const tag = cur === undefined ? 'unmarked' : `shape ${cur + 1}`;
+            // BL-043: Interactive Route Map & Map Markers in Pause ([M]).
+            if (state.gameState === 'PAUSED' && !state.isSuspended && state.unlocked && (state.unlocked.mapModule || state.unlocked.mapPinsTool)) {
+                const pinCount = state.mapPins ? Object.keys(state.mapPins).length : 0;
+                const tag = !state.unlocked.mapModule
+                    ? 'no map yet'
+                    : (state.unlocked.mapPinsTool ? `${pinCount} pinned` : 'view');
                 this.ctx.fillStyle = '#ffd24d';
                 this.ctx.font = '16px "Press Start 2P", monospace';
-                this.ctx.fillText(`[M] MARK ROOM  (${tag})`, this.canvas.width / 2, this.canvas.height / 2 + 96);
+                this.ctx.fillText(`[M] ROUTE MAP  (${tag})`, this.canvas.width / 2, this.canvas.height / 2 + 96);
             }
             // 2-Bit's installed BATCH COMPILE Deck Viewer & Editor ([D]).
             if (state.gameState === 'PAUSED' && !state.isSuspended && state.unlocked && state.unlocked.cardDeckUnlocked) {
@@ -855,6 +898,9 @@ export class Renderer {
         // BATCH COMPILE — Dual Task-Manager + ASCII Hand card match screen.
         if (state.gameState === 'CARDS' && state.cardMatch) drawCardMatch(this.ctx, this.canvas, state.cardMatch, rm);
 
+        // BL-045: Full-screen Chapter 1 completion & thank-you screen after Port 0 finale.
+        if (state.chapter1Complete) this.drawChapter1Complete(state, rm);
+
         // Accessibility / Options overlay — drawn last, on top of everything.
         if (state.options) this.drawOptions(state);
 
@@ -872,7 +918,11 @@ export class Renderer {
         const span = horizontal ? W : H;
         const thick = WALL; // match the quarantine wall band, so the coil fully covers it
         const seg = Math.round(g * 1.6), gap = 4, pitch = seg + gap;
-        const creep = rm ? 0 : Math.floor((Date.now() / 120) % pitch); // ~8px/s crawl
+        const rawCreep = rm ? 0 : Math.floor((Date.now() / 120) % pitch); // ~8px/s crawl
+        // BL-040: Counterclockwise circulation around the entire world perimeter:
+        //   bottom ('down') -> +x (right), right ('right') -> -y (up),
+        //   top ('up') -> -x (left), left ('left') -> +y (down).
+        const creep = (dir === 'down' || dir === 'left') ? rawCreep : (pitch - rawCreep) % pitch;
         this.ctx.save();
         this.ctx.shadowColor = '#ff2d6b';
         this.ctx.shadowBlur = 10;
@@ -1352,24 +1402,39 @@ export class Renderer {
         const g = this.gridSize, x = npc.x, y = npc.y;
         this.ctx.shadowBlur = 0;
         if (npc.id === 'gate' || npc.id === 'gate3' || npc.id === 'gatefinal') {
-            // a stern firewall visor — and, when he's a live pursuer, his next-step
-            // notch (the same shape grammar as a moving Glitch: motion is telegraphed
-            // by shape + position, never colour).
-            this.ctx.fillStyle = '#00284d';
-            this.ctx.fillRect(x + 4, y + g * 0.42, g - 8, Math.max(2, Math.round(g * 0.14)));
+            // BL-042: GATE — flared enforcer shoulder pauldrons, glowing cyan visor bar,
+            // and a Firewall authority chevron across his chestplate (+ directional notch).
+            this.ctx.fillStyle = '#003c7a';
+            this.ctx.fillRect(x, y + 2, 3, Math.round(g * 0.38));
+            this.ctx.fillRect(x + g - 3, y + 2, 3, Math.round(g * 0.38));
+            this.ctx.fillStyle = '#001d3d';
+            this.ctx.fillRect(x + 3, y + Math.floor(g * 0.28), g - 6, Math.max(4, Math.round(g * 0.22)));
+            this.ctx.fillStyle = '#8ce8ff';
+            this.ctx.fillRect(x + 5, y + Math.floor(g * 0.34), g - 10, 2);
+            this.ctx.strokeStyle = '#001d3d';
+            this.ctx.lineWidth = 2;
+            this.ctx.beginPath();
+            this.ctx.moveTo(x + 5, y + g * 0.62);
+            this.ctx.lineTo(x + g / 2, y + g * 0.80);
+            this.ctx.lineTo(x + g - 5, y + g * 0.62);
+            this.ctx.stroke();
             if (npc.notch) {
+                this.ctx.fillStyle = '#001d3d';
                 const ncx = x + g / 2 + npc.notch.dx * (g / 2 - 3);
                 const ncy = y + g / 2 + npc.notch.dy * (g / 2 - 3);
                 this.ctx.fillRect(ncx - 2, ncy - 2, 4, 4);
             }
         } else if (npc.id === 'hush') {
-            // awake: open clamp-jaws (two wedges, hungry for waveforms) + its next-step
-            // notch; dormant: a single flat rest-line. State is coded by SHAPE + motion
-            // + the room label — never colour alone.
+            // BL-042: HUSH — bolted acoustic clamp chassis; open damper jaws awake, deadbolted bar asleep.
             const asleep = npc.dormant || (state && state.unlocked && (state.unlocked.musicLayer || 0) >= 1);
             this.ctx.fillStyle = '#2a1218';
+            for (const [cx0, cy0] of [[x + 3, y + 3], [x + g - 5, y + 3], [x + 3, y + g - 5], [x + g - 5, y + g - 5]]) {
+                this.ctx.fillRect(cx0, cy0, 2, 2);
+            }
             if (asleep) {
-                this.ctx.fillRect(x + 3, y + g / 2 - 1, g - 6, 3); // the rest-line
+                this.ctx.fillRect(x + 3, y + g / 2 - 2, g - 6, 4); // locked damper bar
+                this.ctx.fillStyle = '#7ef7b8';
+                this.ctx.fillRect(x + g / 2 - 2, y + g / 2 - 1, 4, 2); // allowlist standby LED
             } else {
                 this.ctx.beginPath(); // upper jaw
                 this.ctx.moveTo(x + 4, y + 4); this.ctx.lineTo(x + g - 4, y + 4); this.ctx.lineTo(x + g / 2, y + g / 2 - 1);
@@ -1392,6 +1457,14 @@ export class Renderer {
             this.ctx.fillRect(x + 5, y + g * 0.55, g - 10, g * 0.3);    // the label
             this.ctx.fillStyle = '#0c3a12';
             this.ctx.fillRect(x + 7, y + g * 0.66, g - 14, 2);          // somebody wrote on it
+        } else if (npc.id === 'audiomodule') {
+            // BL-035: Studio 07 hardware module — dark fader track + gold slider cap + twin jack pins.
+            this.ctx.fillStyle = '#2b081e';
+            this.ctx.fillRect(x + g / 2 - 1.5, y + 4, 3, g - 8);
+            this.ctx.fillStyle = '#ffe08a';
+            this.ctx.fillRect(x + 5, y + g * 0.36, g - 10, 4);
+            this.ctx.fillRect(x + 5, y + 3, 2, 2);
+            this.ctx.fillRect(x + g - 7, y + 3, 2, 2);
         } else if (npc.id === 'card') {
             // A BATCH COMPILE CARD — notched ROM punch-card with ASCII header + two data bars.
             this.ctx.fillStyle = '#3b2400';
@@ -1633,31 +1706,104 @@ export class Renderer {
                 }
             }
         } else if (npc.id === 'hydratia') {
-            // HYDRATIA — the watery-cyan droplet from the boot screen (same silhouette,
-            // so catching her THERE is finding her HERE), with her shy wide eyes.
-            // She FILLS her cell (BUGLOG BL-005): at the old 0.3g radius the droplet was
-            // 12px across on a near-black base, and read as half of 2-Bit's 16px square.
+            // BL-042: HYDRATIA — full-cell water droplet + night-shift caretaker headband + specular arc.
             const r = g * 0.38, cy = y + g * 0.58;
             this.ctx.fillStyle = '#7ee8e0';
             this.ctx.beginPath();
             this.ctx.arc(x + g / 2, cy, r, 0, Math.PI * 2);
             this.ctx.fill();
-            this.ctx.fillRect(x + g / 2 - g * 0.1, y + g * 0.03, g * 0.2, g * 0.25); // the droplet nub
-            this.ctx.fillStyle = '#0a3a36'; // eyes (she was missing them on the boot screen too)
-            this.ctx.fillRect(x + g / 2 - 4.5, cy - 2.5, 3, 3);
-            this.ctx.fillRect(x + g / 2 + 1.5, cy - 2.5, 3, 3);
+            this.ctx.fillRect(x + g / 2 - g * 0.1, y + g * 0.03, g * 0.2, g * 0.25); // droplet tip
+            this.ctx.fillStyle = '#e8ffff'; // caretaker kerchief brim
+            this.ctx.fillRect(x + g / 2 - r * 0.72, cy - r * 0.62, r * 1.44, 2.5);
+            this.ctx.fillStyle = '#0a3a36'; // shy wide eyes
+            this.ctx.fillRect(x + g / 2 - 4.5, cy - 2, 3, 3);
+            this.ctx.fillRect(x + g / 2 + 1.5, cy - 2, 3, 3);
         } else if (npc.id === 'quantcy') {
-            // QUANTCY — a strongbox of a program: a vault door (ring + keyhole) worn like
-            // a face, with two narrow appraising eyes above it.
+            // BL-042: QUANTCY — corner vault rivets, banker's gold monocle + chain, and combination dial.
+            this.ctx.fillStyle = '#3a2c00';
+            this.ctx.fillRect(x + 3, y + 3, 2, 2);
+            this.ctx.fillRect(x + g - 5, y + 3, 2, 2);
             this.ctx.strokeStyle = '#3a2c00';
             this.ctx.lineWidth = 2;
             this.ctx.beginPath();
-            this.ctx.arc(x + g / 2, y + g * 0.6, g * 0.24, 0, Math.PI * 2);
+            this.ctx.arc(x + g / 2, y + g * 0.64, g * 0.22, 0, Math.PI * 2);
             this.ctx.stroke();
-            this.ctx.fillStyle = '#3a2c00';
-            this.ctx.fillRect(x + g / 2 - 1, y + g * 0.55, 2, g * 0.14); // the keyhole
-            this.ctx.fillRect(x + g / 2 - 5, y + g * 0.26, 3.5, 2);      // narrow eyes
-            this.ctx.fillRect(x + g / 2 + 1.5, y + g * 0.26, 3.5, 2);
+            this.ctx.fillRect(x + g / 2 - 1, y + g * 0.59, 2, g * 0.13); // keyhole
+            this.ctx.fillRect(x + g / 2 - 5.5, y + g * 0.25, 3.5, 2);    // left narrow eye
+            this.ctx.strokeStyle = '#fff3b0';                            // right-eye monocle!
+            this.ctx.lineWidth = 1.5;
+            this.ctx.beginPath();
+            this.ctx.arc(x + g / 2 + 3.5, y + g * 0.26, 3, 0, Math.PI * 2);
+            this.ctx.stroke();
+            this.ctx.fillStyle = '#fff3b0';
+            this.ctx.fillRect(x + g / 2 + 6, y + g * 0.28, 1.5, g * 0.24); // monocle chain
+        } else if (npc.id === 'bite' || npc.id === 'shop') {
+            // BL-042: 2-BIT — broker's crooked antenna, chipped top-right corner ("2-Bit"),
+            // dark dealer shades with cyan glint (+ green stall awning stripe on 'shop').
+            this.ctx.fillStyle = '#050505';
+            this.ctx.fillRect(x + g - 5, y + 2, 4, 4); // missing corner bit!
+            this.ctx.fillStyle = '#00ff88';
+            this.ctx.fillRect(x + 5, y - 3, 2, 5);     // antenna mast
+            this.ctx.fillRect(x + 4, y - 4, 4, 2);     // antenna tip
+            if (npc.id === 'shop') {
+                this.ctx.fillStyle = '#004d26';
+                this.ctx.fillRect(x + 1, y + g - 4, g - 2, 3); // counter sill
+            }
+            this.ctx.fillStyle = '#002a14';
+            this.ctx.fillRect(x + 3, y + Math.floor(g * 0.34), g - 6, 5); // dealer visor shades
+            this.ctx.fillStyle = '#7ef7b8';
+            this.ctx.fillRect(x + 4, y + Math.floor(g * 0.38), 4, 2);
+            this.ctx.fillRect(x + g - 8, y + Math.floor(g * 0.38), 4, 2);
+        } else if (npc.id === 'denny' || npc.id === 'denny2'
+                   || npc.id === 'dennyfinal' || npc.id === 'dennyafter') {
+            // BL-042: DENNY — anxious clerk eyebrows, office necktie, and miniature clipboard.
+            this.drawEyes(x, y, '#4a2c00');
+            this.ctx.fillStyle = '#4a2c00';
+            this.ctx.fillRect(x + 4, y + Math.floor(g * 0.22), 4, 1.5);      // worried brow L
+            this.ctx.fillRect(x + g - 8, y + Math.floor(g * 0.22), 4, 1.5);  // worried brow R
+            this.ctx.fillRect(x + g / 2 - 1, y + Math.floor(g * 0.56), 2, Math.floor(g * 0.28)); // necktie
+            this.ctx.fillStyle = '#fff5cc';
+            this.ctx.fillRect(x + g - 6, y + Math.floor(g * 0.54), 4, 6);    // clipboard sheet
+        } else if (npc.id === 'cadenza') {
+            // BL-042: CADENZA — 3-point golden diva tiara / tuning-fork crown + acoustic collar.
+            this.ctx.fillStyle = '#ffe08a';
+            this.ctx.fillRect(x + 4, y - 2, g - 8, 3);
+            this.ctx.fillRect(x + 4, y - 4, 2, 3);
+            this.ctx.fillRect(x + g / 2 - 1, y - 5, 2, 4);
+            this.ctx.fillRect(x + g - 6, y - 4, 2, 3);
+            this.drawEyes(x, y + 1, '#3d0028');
+            this.ctx.strokeStyle = '#ffe08a';
+            this.ctx.lineWidth = 1.6;
+            this.ctx.beginPath();
+            this.ctx.arc(x + g / 2, y + g * 0.66, g * 0.20, 0.15 * Math.PI, 0.85 * Math.PI);
+            this.ctx.stroke();
+        } else if (npc.id === 'nibble') {
+            // BL-042: NIBBLE — four gold contact-pin prongs ("4 bits = 1 nibble") + sly jagged grin.
+            this.ctx.fillStyle = '#ffd27d';
+            for (let p = 0; p < 4; p++) {
+                this.ctx.fillRect(x + 3 + p * 4, y - 2, 2, 4);
+            }
+            this.drawEyes(x, y + 1, '#3d1000');
+            this.ctx.strokeStyle = '#3d1000';
+            this.ctx.lineWidth = 1.6;
+            this.ctx.beginPath();
+            this.ctx.moveTo(x + 5, y + g * 0.68);
+            this.ctx.lineTo(x + g / 2 - 2, y + g * 0.76);
+            this.ctx.lineTo(x + g / 2 + 2, y + g * 0.66);
+            this.ctx.lineTo(x + g - 5, y + g * 0.74);
+            this.ctx.stroke();
+        } else if (npc.id === 'cache' || npc.id === 'cachehome') {
+            // BL-042: CACHE — twin side tape-reel buns + round archivist spectacles + file tabs.
+            this.ctx.fillStyle = '#8fa4d8';
+            this.ctx.fillRect(x - 1, y + Math.floor(g * 0.26), 3, 6);     // left tape reel
+            this.ctx.fillRect(x + g - 2, y + Math.floor(g * 0.26), 3, 6); // right tape reel
+            this.ctx.strokeStyle = '#1b2848';
+            this.ctx.lineWidth = 1.6;
+            this.ctx.strokeRect(x + 3.5, y + Math.floor(g * 0.28), 5, 4.5);      // left lens
+            this.ctx.strokeRect(x + g - 8.5, y + Math.floor(g * 0.28), 5, 4.5);  // right lens
+            this.ctx.fillStyle = '#1b2848';
+            this.ctx.fillRect(x + 8.5, y + Math.floor(g * 0.36), g - 17, 1.5);   // glasses bridge
+            this.ctx.fillRect(x + 4, y + g - 5, g - 8, 2);                       // ROM folder hem
         } else if (npc.id === 'refugee') {
             // A refugee — a citizen face plus the bindle on their back (they're packed).
             this.drawEyes(x, y, '#0a1a0a');
@@ -1665,10 +1811,10 @@ export class Renderer {
             this.ctx.fillRect(x + g - 7, y + 3, 4, 4);       // the bundle
             this.ctx.fillRect(x + g - 9, y + 6, 2, g * 0.3); // the stick
         } else {
-            // eyes for bite / denny (all of him) / nibble / citizen / shop (any friendly program)
-            const dennyish = npc.id === 'denny' || npc.id === 'denny2'
-                || npc.id === 'dennyfinal' || npc.id === 'dennyafter';
-            this.drawEyes(x, y, dennyish ? '#4a2c00' : (npc.id === 'nibble' ? '#5a2400' : '#0a1a0a'));
+            // Friendly Commons citizens — simple warm face + collar pip.
+            this.drawEyes(x, y, '#1c0e33');
+            this.ctx.fillStyle = '#1c0e33';
+            this.ctx.fillRect(x + g / 2 - 2, y + g - 5, 4, 2);
         }
     }
 
@@ -1986,6 +2132,13 @@ export class Renderer {
                 radarTargets.push({ x: sx, y: sy, kind: 'software' });
                 boundsCoords.push([sx, sy]);
             }
+            const foundCad = new Set(u.cadenzaModulesFound || []);
+            for (const [id, def] of Object.entries(CADENZA_MODULES)) {
+                if (foundCad.has(id)) continue;
+                const [cxm, cym] = def.room.split(',').map(Number);
+                radarTargets.push({ x: cxm, y: cym, kind: 'audiomodule' });
+                boundsCoords.push([cxm, cym]);
+            }
             const foundKeys = new Set(u.keysFound || []);
             for (const kKey of KEY_ROOMS) {
                 if (foundKeys.has(kKey)) continue;
@@ -2104,6 +2257,9 @@ export class Renderer {
                     ctx.beginPath();
                     ctx.arc(tx, ty, pr, 0, Math.PI * 2);
                     ctx.stroke();
+                } else if (t.kind === 'audiomodule') {
+                    ctx.strokeStyle = `rgba(255, 102, 204, ${0.55 + 0.45 * pulseR})`;
+                    ctx.strokeRect(tx - pr, ty - pr, pr * 2, pr * 2);
                 } else {
                     ctx.fillStyle = `rgba(255, 210, 77, ${0.55 + 0.45 * pulseR})`;
                     ctx.beginPath();
@@ -2138,6 +2294,323 @@ export class Renderer {
         ctx.lineWidth = 1;
         const ring = Math.min(dot + 6, cell + 2); // encircles the gold node; never swallows a neighbour
         ctx.strokeRect(Math.round(px - ring / 2) + 0.5, Math.round(py - ring / 2) + 0.5, ring - 1, ring - 1);
+        ctx.restore();
+    }
+
+    // BL-043: Interactive full-canvas Route Map & Map-Pin Placer inside the Pause Menu ([ESC] -> [M]).
+    drawPauseMap(worldManager, state) {
+        const ctx = this.ctx;
+        const W = this.canvas.width, H = this.canvas.height;
+        const u = (state && state.unlocked) || {};
+        const pm = state.pauseMap || { cursor: { x: state.roomX || 0, y: state.roomY || 0 }, msg: '' };
+        const cur = pm.cursor || { x: 0, y: 0 };
+        const b = (worldManager && worldManager.bounds) || { minX: 0, maxX: 11, minY: -5, maxY: 5 };
+        const cols = b.maxX - b.minX + 1;
+        const rows = b.maxY - b.minY + 1;
+
+        const roomKeys = worldManager
+            ? [...new Set([...(u.visitedRooms || []), ...Object.keys(worldManager.rooms || {})])]
+            : [...(u.visitedRooms || [])];
+        const visited = new Set(roomKeys);
+
+        ctx.save();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#030a08';
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#00ffcc';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(10, 10, W - 20, H - 20);
+
+        ctx.textAlign = 'center';
+        ctx.font = '18px "Press Start 2P", monospace';
+        ctx.fillStyle = '#00ffcc';
+        ctx.fillText('=== TOPOLOGY ROUTE MAP ===', W / 2, 42);
+
+        const mapAreaW = Math.max(160, Math.floor(W * 0.56));
+        const mapAreaH = Math.max(160, H - 118);
+        const cell = Math.max(12, Math.min(36, Math.floor(Math.min(mapAreaW / cols, mapAreaH / rows))));
+        const ox = 28 + Math.max(0, Math.floor((mapAreaW - cols * cell) / 2));
+        const oy = 60 + Math.max(0, Math.floor((mapAreaH - rows * cell) / 2));
+        const gx = (x) => ox + (x - b.minX) * cell + cell / 2;
+        const gy = (y) => oy + (y - b.minY) * cell + cell / 2;
+
+        // Grid backdrop + outer Kernel coil frame
+        ctx.fillStyle = '#00140f';
+        ctx.fillRect(ox - 6, oy - 6, cols * cell + 12, rows * cell + 12);
+        ctx.strokeStyle = '#8f0f2e';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(ox - 6, oy - 6, cols * cell + 12, rows * cell + 12);
+
+        // Faint uncharted grid cells
+        ctx.strokeStyle = 'rgba(0, 255, 204, 0.10)';
+        ctx.lineWidth = 1;
+        for (let r = b.minY; r <= b.maxY; r++) {
+            for (let c = b.minX; c <= b.maxX; c++) {
+                ctx.strokeRect(Math.round(gx(c) - cell / 2) + 2, Math.round(gy(r) - cell / 2) + 2, cell - 4, cell - 4);
+            }
+        }
+
+        // Open breached corridors between visited sectors
+        const keyRe = /^(-?\d+,-?\d+)-(-?\d+,-?\d+)$/;
+        if (worldManager && worldManager.brokenWalls) {
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = Math.max(2, Math.floor(cell * 0.14));
+            for (const wallKey of worldManager.brokenWalls) {
+                const m = wallKey.match(keyRe);
+                if (!m || !visited.has(m[1]) || !visited.has(m[2])) continue;
+                const [ax, ay] = m[1].split(',').map(Number);
+                const [bx, by] = m[2].split(',').map(Number);
+                ctx.beginPath();
+                ctx.moveTo(gx(ax), gy(ay));
+                ctx.lineTo(gx(bx), gy(by));
+                ctx.stroke();
+            }
+        }
+
+        // Visited sector nodes
+        const nodeSz = Math.max(6, Math.floor(cell * 0.42));
+        for (const rKey of visited) {
+            const [vx, vy] = rKey.split(',').map(Number);
+            if (!Number.isFinite(vx) || !Number.isFinite(vy)) continue;
+            const safe = vx === 5 && vy === 0;
+            ctx.fillStyle = safe ? '#ffcc00' : '#00aa88';
+            const d = safe ? nodeSz + 4 : nodeSz;
+            ctx.fillRect(Math.round(gx(vx) - d / 2), Math.round(gy(vy) - d / 2), d, d);
+        }
+
+        // Lock Ledger: unopened visible doors + keyed vaults + harmonic lock
+        if (u.lockMap && worldManager) {
+            if (worldManager.unopenedVisibleDoors) {
+                ctx.strokeStyle = '#ff7744';
+                ctx.lineWidth = 3;
+                for (const wallKey of worldManager.unopenedVisibleDoors(roomKeys)) {
+                    const m = wallKey.match(keyRe);
+                    if (!m) continue;
+                    const a = m[1].split(',').map(Number), bb = m[2].split(',').map(Number);
+                    const lx = (gx(a[0]) + gx(bb[0])) / 2, ly = (gy(a[1]) + gy(bb[1])) / 2;
+                    const horiz = a[1] !== bb[1];
+                    ctx.beginPath();
+                    if (horiz) { ctx.moveTo(lx - 5, ly); ctx.lineTo(lx + 5, ly); }
+                    else { ctx.moveTo(lx, ly - 5); ctx.lineTo(lx, ly + 5); }
+                    ctx.stroke();
+                }
+            }
+            if (worldManager.stillLocked) {
+                for (const wallKey of worldManager.stillLocked()) {
+                    const m = wallKey.match(keyRe);
+                    if (!m) continue;
+                    const a = m[1].split(',').map(Number), bb = m[2].split(',').map(Number);
+                    const lx = (gx(a[0]) + gx(bb[0])) / 2, ly = (gy(a[1]) + gy(bb[1])) / 2;
+                    ctx.fillStyle = '#00140f';
+                    ctx.fillRect(Math.round(lx) - 4, Math.round(ly) - 4, 8, 8);
+                    ctx.strokeStyle = '#ffd24d';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(Math.round(lx) - 4, Math.round(ly) - 4, 8, 8);
+                }
+            }
+        }
+
+        // Cache landmark diamond (when cacheStage >= 3)
+        const cacheLm = worldManager && worldManager.landmarks && worldManager.landmarks.cache;
+        if (cacheLm && u.cacheStage >= 3) {
+            const mx = gx(cacheLm.x), my = gy(cacheLm.y), r = Math.max(5, Math.floor(cell * 0.36));
+            ctx.strokeStyle = '#cfd8ff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(mx, my - r); ctx.lineTo(mx + r, my); ctx.lineTo(mx, my + r); ctx.lineTo(mx - r, my);
+            ctx.closePath();
+            ctx.stroke();
+        }
+
+        // Resonance Radar pips
+        if (u.resonanceRadar) {
+            const up = state.upgrades || {};
+            const pr = Math.max(4, Math.floor(cell * 0.24));
+            const delivered = new Set(u.refugeesDelivered || []);
+            for (const rKey of REFUGEE_ROOMS) {
+                if (delivered.has(rKey) || state.carriedRefugee === rKey) continue;
+                const [rx, ry] = rKey.split(',').map(Number);
+                const tx = gx(rx), ty = gy(ry);
+                ctx.strokeStyle = '#d59bff'; ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(tx - pr, ty); ctx.lineTo(tx + pr, ty);
+                ctx.moveTo(tx, ty - pr); ctx.lineTo(tx, ty + pr);
+                ctx.stroke();
+            }
+            const foundSoft = new Set(u.softwareFound || []);
+            const softInst = (id) => id === 'redline' ? !!u.redline : id === 'lockMap' ? !!u.lockMap : id === 'crumple' ? (up.crumpleLevel || 0) > 0 : !!up[id];
+            for (const [id, def] of Object.entries(SOFTWARE)) {
+                if (foundSoft.has(id) || softInst(id)) continue;
+                const [sx, sy] = def.room.split(',').map(Number);
+                ctx.strokeStyle = '#8dff7a'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(gx(sx), gy(sy), pr, 0, Math.PI * 2); ctx.stroke();
+            }
+            const foundCad = new Set(u.cadenzaModulesFound || []);
+            for (const [id, def] of Object.entries(CADENZA_MODULES)) {
+                if (foundCad.has(id)) continue;
+                const [cxm, cym] = def.room.split(',').map(Number);
+                ctx.strokeStyle = '#ff66cc'; ctx.lineWidth = 2;
+                ctx.strokeRect(gx(cxm) - pr, gy(cym) - pr, pr * 2, pr * 2);
+            }
+            const foundKeys = new Set(u.keysFound || []);
+            for (const kKey of KEY_ROOMS) {
+                if (foundKeys.has(kKey)) continue;
+                const [kx, ky] = kKey.split(',').map(Number);
+                const tx = gx(kx), ty = gy(ky);
+                ctx.fillStyle = '#ffd24d';
+                ctx.beginPath();
+                ctx.moveTo(tx, ty - pr); ctx.lineTo(tx + pr, ty + pr); ctx.lineTo(tx - pr, ty + pr);
+                ctx.closePath(); ctx.fill();
+            }
+        }
+
+        // Player's placed Map Pins
+        if (state.mapPins) {
+            for (const key of Object.keys(state.mapPins)) {
+                if (!visited.has(key)) continue;
+                const [pxr, pyr] = key.split(',').map(Number);
+                this._drawPinGlyph(gx(pxr), gy(pyr), state.mapPins[key], '#ffd24d', ctx, Math.max(4, Math.floor(cell * 0.34)));
+            }
+        }
+
+        // Current Player Sector ring (white)
+        const curRx = worldManager ? worldManager.currentRoomX : (state.roomX || 0);
+        const curRy = worldManager ? worldManager.currentRoomY : (state.roomY || 0);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        const youBox = Math.max(10, cell - 6);
+        ctx.strokeRect(Math.round(gx(curRx) - youBox / 2), Math.round(gy(curRy) - youBox / 2), youBox, youBox);
+
+        // Selected Map Cursor reticle (bright gold brackets)
+        const cxp = gx(cur.x), cyp = gy(cur.y);
+        ctx.strokeStyle = '#ffd24d';
+        ctx.lineWidth = 2.5;
+        const cBox = Math.max(12, cell - 2);
+        ctx.strokeRect(Math.round(cxp - cBox / 2), Math.round(cyp - cBox / 2), cBox, cBox);
+
+        // Right-hand Inspector & Legend panel (>=16px font strictly enforced)
+        if (W >= 720) {
+            const sideX = ox + cols * cell + 28;
+            let sy = oy + 14;
+            const cKey = `${cur.x},${cur.y}`;
+            const isVis = visited.has(cKey);
+            const pinVal = state.mapPins ? state.mapPins[cKey] : undefined;
+
+            ctx.textAlign = 'left';
+            ctx.font = '16px "Press Start 2P", monospace';
+            ctx.fillStyle = '#ffd24d';
+            ctx.fillText(`SECTOR [${cur.x},${cur.y}]`, sideX, sy);
+            sy += 26;
+            ctx.fillStyle = isVis ? '#7ef7b8' : '#55776b';
+            ctx.fillText(isVis ? 'STATUS: CHARTED' : 'STATUS: UNCHARTED', sideX, sy);
+            sy += 26;
+
+            const knownLabels = {
+                '0,0': 'QUARANTINE HUB',
+                '5,0': 'LOCALHOST (SAFE)',
+                '8,3': 'SOUND TEST 07',
+                '5,-4': 'COLD STORAGE',
+                '7,-2': "QUANTCY'S TRUST",
+                '11,-4': "NIBBLE'S BOUTIQUE",
+                '9,4': 'HUSH CORRIDOR',
+                '5,-5': 'PORT 0',
+            };
+            if ((isVis || (cKey === '5,-4' && u.cacheStage >= 3)) && knownLabels[cKey]) {
+                ctx.fillStyle = '#00ffcc';
+                ctx.fillText(knownLabels[cKey], sideX, sy);
+                sy += 26;
+            }
+
+            ctx.fillStyle = '#ffd24d';
+            const pinLabel = !u.mapPinsTool
+                ? 'PINS: NOT FOUND'
+                : (pinVal === undefined ? 'MARKER: NONE' : `MARKER: SHAPE ${pinVal + 1}/${Math.max(1, u.pinShapes || 1)}`);
+            ctx.fillText(pinLabel, sideX, sy);
+            sy += 36;
+
+            ctx.fillStyle = '#00885f';
+            ctx.fillText('LEGEND:', sideX, sy); sy += 24;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('[] YOU   Gold: LOCALHOST', sideX, sy); sy += 24;
+            if (u.lockMap) {
+                ctx.fillStyle = '#ff7744';
+                ctx.fillText('-  CLOSED DOOR / VAULT', sideX, sy); sy += 24;
+            }
+            if (u.resonanceRadar) {
+                ctx.fillStyle = '#d59bff';
+                ctx.fillText('+ LIFE  o TECH  ^ KEY', sideX, sy); sy += 24;
+            }
+            if (pm.msg) {
+                sy += 12;
+                ctx.fillStyle = '#00ffcc';
+                ctx.fillText(pm.msg.slice(0, 26), sideX, Math.min(H - 54, sy));
+            }
+        }
+
+        ctx.textAlign = 'center';
+        ctx.font = '16px "Press Start 2P", monospace';
+        ctx.fillStyle = '#00ff88';
+        const hint = u.mapPinsTool
+            ? '[ARROWS] CURSOR  [SPACE] MARK  [X] CLEAR  [M/ESC] BACK'
+            : '[ARROWS] INSPECT SECTORS  [C] CENTER  [M / ESC] BACK';
+        ctx.fillText(hint, W / 2, H - 20);
+        ctx.restore();
+    }
+
+    // BL-045: Full-screen Chapter 1 victory & thank-you card after beating the Port 0 finale.
+    drawChapter1Complete(state, rm) {
+        const ctx = this.ctx;
+        const W = this.canvas.width, H = this.canvas.height, midX = W / 2;
+        const c = state.chapter1Complete || {};
+        ctx.save();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(5, 5, 18, 0.96)';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.strokeStyle = '#ff2d6b';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(12, 12, W - 24, H - 24);
+        ctx.strokeStyle = '#2ef2c8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(20, 20, W - 40, H - 40);
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffd24d';
+        ctx.shadowColor = '#ffd24d';
+        ctx.shadowBlur = rm ? 0 : 12;
+        ctx.font = '24px "Press Start 2P", monospace';
+        ctx.fillText('CHAPTER 1 COMPLETE', midX, Math.round(H * 0.17));
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = '#2ef2c8';
+        ctx.font = '16px "Press Start 2P", monospace';
+        ctx.fillText('PORT 0 UNLATCHED  ·  16-BIT ERA ONLINE', midX, Math.round(H * 0.26));
+
+        ctx.fillStyle = '#e8f4ff';
+        ctx.fillText('Thank you for playing Chapter 1 of Ouroboros!', midX, Math.round(H * 0.40));
+        ctx.fillStyle = '#b9d6ee';
+        ctx.fillText('The Firewall has fallen, Cadenza\'s second channel', midX, Math.round(H * 0.49));
+        ctx.fillText('is singing, and the sleeper around the world', midX, Math.round(H * 0.56));
+        ctx.fillText('has finally let go of its own tail.', midX, Math.round(H * 0.63));
+
+        ctx.fillStyle = '#7ef7b8';
+        ctx.fillText(
+            `${c.walls || 0} WALLS BREACHED  ·  ${c.upgrades || 0} MODS  ·  ${c.logs || 0}/${c.totalLogs || 10} LOGS`,
+            midX,
+            Math.round(H * 0.76)
+        );
+        ctx.fillStyle = '#ffd24d';
+        ctx.fillText(
+            `COMMONS: ${c.freed || 0} SETTLED   ·   DATA MINES: ${c.mined || 0} ASSIGNED`,
+            midX,
+            Math.round(H * 0.83)
+        );
+
+        if (rm || Math.floor(Date.now() / 500) % 2 === 0) {
+            ctx.fillStyle = '#00ffcc';
+            ctx.fillText('PRESS [SPACE] OR [ENTER] TO CONTINUE', midX, H - 34);
+        }
         ctx.restore();
     }
 

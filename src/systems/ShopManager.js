@@ -201,16 +201,16 @@ export class ShopManager {
         this.vendors.cadenza = {
             title: "Cadenza's Studio 07 Soundboard",
             cls: null,
-            note: '88-BPM ROM Broadcast Console — patch stems, oscillator voicings, and mix free of charge.',
+            note: 'Recover Studio 07 console modules from the Wilds and bring them to Cadenza to unlock remix controls.',
             items: [
-                { key: '1', name: 'Stem Arrangement', price: 0, actionLabel: 'Cycle',
+                { key: '1', name: 'Stem Arrangement', price: 0, actionLabel: 'Cycle', cadenzaModule: 'stemFader',
                   get desc() { return `Active Stem: ${STEM_LABELS[st.unlocked.musicStemMode || 0]}`; },
                   owned: () => false,
                   buy: () => {
                       st.unlocked.musicStemMode = ((st.unlocked.musicStemMode || 0) + 1) % STEM_LABELS.length;
                       if (this.onSoundboardChange) this.onSoundboardChange();
                   } },
-                { key: '2', name: 'Synth Voicing', price: 0, actionLabel: 'Switch',
+                { key: '2', name: 'Synth Voicing', price: 0, actionLabel: 'Switch', cadenzaModule: 'synthPatch',
                   get desc() { return `Oscillator Rack: ${TIMBRE_LABELS[st.unlocked.musicTimbre || 'studio'] || TIMBRE_LABELS.studio}`; },
                   owned: () => false,
                   buy: () => {
@@ -218,7 +218,7 @@ export class ShopManager {
                       st.unlocked.musicTimbre = TIMBRE_ORDER[(idx + 1) % TIMBRE_ORDER.length];
                       if (this.onSoundboardChange) this.onSoundboardChange();
                   } },
-                { key: '3', name: 'Accompaniment Balance', price: 0, actionLabel: 'Adjust',
+                { key: '3', name: 'Accompaniment Balance', price: 0, actionLabel: 'Adjust', cadenzaModule: 'mixKnob',
                   get desc() { return `Monitor Level: ${MIX_LABELS[st.unlocked.musicMixMode || 0]}`; },
                   owned: () => false,
                   buy: () => {
@@ -270,7 +270,7 @@ export class ShopManager {
         // items in the raw vendor list, so a hidden (mine-gated) row was silently
         // buyable by pressing its number key.
         if (!it || (it.avail && !it.avail()) || it.owned() || this.state.score < it.price) return;
-        if (this.missingSoftware(it)) return; // he cannot fit a disk you have not brought him
+        if (this.missingSoftware(it) || this.missingCadenzaModule(it)) return;
         this.state.score -= it.price;
         if (this.onSpend) this.onSpend(it.price); // Data = segments: spending Data shrinks your body
         it.buy();
@@ -289,6 +289,11 @@ export class ShopManager {
     // Does this row need an install disk the player has not found yet?
     missingSoftware(it) {
         return !!(it && it.software) && !(this.state.unlocked.softwareFound || []).includes(it.software) && !it.owned();
+    }
+
+    // BL-035: Does this Soundboard control need a Studio 07 hardware module brought from the Wilds?
+    missingCadenzaModule(it) {
+        return !!(it && it.cadenzaModule) && !(this.state.unlocked.cadenzaModulesFitted || []).includes(it.cadenzaModule);
     }
 
     bindEvents() {
@@ -330,12 +335,9 @@ export class ShopManager {
             text.className = 'shop-item-text';
             const name = document.createElement('span');
             const desc = document.createElement('small');
-            if (this.missingSoftware(item)) {
-                // On the shelf, but he has nothing to fit. ONE LINE: seven of these have
-                // to share the board with the rows you can act on, and a row you cannot
-                // buy does not need its sales pitch. The description arrives with the disk.
+            if (this.missingSoftware(item) || this.missingCadenzaModule(item)) {
                 row.classList.add('no-software');
-                name.innerText = item.name; // (the button reads NO DISK — words, not just the dimming)
+                name.innerText = item.name;
             } else {
                 name.innerText = item.software
                     ? (item.owned() ? item.name : `${item.name} (fit: ${item.price} Data)`)
@@ -397,6 +399,10 @@ export class ShopManager {
                 btn.style.opacity = 0.5;
             } else if (this.missingSoftware(item)) {
                 btn.innerText = 'NO DISK';
+                btn.disabled = true;
+                btn.style.opacity = 0.5;
+            } else if (this.missingCadenzaModule(item)) {
+                btn.innerText = 'MISSING PART';
                 btn.disabled = true;
                 btn.style.opacity = 0.5;
             } else {

@@ -30,9 +30,14 @@ import {
     UI_MODULES,
     HYDRATIA_STALL,
     CADENZA_ENCORE,
+    SHUNT_SOCKET,
+    WILDS_SHUNT_SOCKET,
     WILDS_SHUNT_OPEN,
     ARCHIVE_LOGS,
+    HUSH_LABELS,
+    GATE_FINALE,
 } from '../src/content/dialogue.js';
+import { CADENZA_MODULES, HARMONIC_LOCK_PATTERN } from '../src/content/items.js';
 import { mountDom, makeGame, step, finishDialog, recordingCtx, badGeometry, fontSizes } from './helpers.js';
 
 let addedListeners = [];
@@ -578,12 +583,14 @@ describe('Batch 2026-12-06 — Playtest Polish & Mechanics (BL-017..BL-033)', ()
         expect(game.shopManager.rows.some(r => r.item.key === 'b')).toBe(true);
         game.shopManager.close();
 
-        // 2. BL-030: After Encore, Cadenza opens Studio 07 Soundboard with live stem/timbre/mix controls + bout.
+        // 2. BL-030 / BL-035: After Encore, delivering Cadenza's Wilds console modules unlocks her Studio 07 Soundboard controls + bout.
         u.encoreComplete = true;
         u.musicLayer = 1;
+        u.cadenzaModulesFound = ['stemFader', 'synthPatch', 'mixKnob'];
         game.npcCadenza(new NPC(200, 200, 20, 'cadenza', []));
         expect(game.dialogManager.currentDialog).toEqual(CADENZA_ENCORE.after);
         finishDialog(game);
+        expect(u.cadenzaModulesFitted).toEqual(['stemFader', 'synthPatch', 'mixKnob']);
         expect(game.state.gameState).toBe('SHOP');
         expect(game.shopManager.activeVendor).toBe('cadenza');
 
@@ -619,7 +626,7 @@ describe('Batch 2026-12-06 — Playtest Polish & Mechanics (BL-017..BL-033)', ()
         game.npcLoreFrag(lf);
         finishDialog(game);
         expect(u.logsFound).toContain('4,-3');
-        expect(Object.keys(ARCHIVE_LOGS).length).toBe(9);
+        expect(Object.keys(ARCHIVE_LOGS).length).toBe(10);
         const room43After = game.worldManager.roomGenerator.generateRoom(4, -3, u, game.worldManager);
         expect(room43After.npcs.some(n => n.id === 'lorefrag')).toBe(false);
 
@@ -653,7 +660,7 @@ describe('Batch 2026-12-06 — Playtest Polish & Mechanics (BL-017..BL-033)', ()
 
         // Every unlocked Wilds card room builds architectural puzzle walls around its card.
         for (const key of Object.keys(WILDS_CARD_ROOMS)) {
-            if (key === '11,1') continue; // keyed Soundstage Vault
+            if (key === '11,1' || key === '11,5') continue; // keyed Soundstage Vault & Harmonic Lock Vault
             const [rx, ry] = key.split(',').map(Number);
             const r = game.worldManager.roomGenerator.generateRoom(rx, ry, u, game.worldManager);
             expect(r.obstacles.length, `expected puzzle obstacles in ${key}`).toBeGreaterThanOrEqual(8);
@@ -682,5 +689,220 @@ describe('Batch 2026-12-06 — Playtest Polish & Mechanics (BL-017..BL-033)', ()
         expect(game.dialogManager.currentDialog).toEqual(WILDS_SHUNT_OPEN);
         finishDialog(game);
         expect(game.obstacles.some(o => o.shuntGate)).toBe(false);
+    });
+});
+
+describe('Batch 2026-12-08 — Playtest Polish & Puzzles (BL-034..BL-045)', () => {
+    beforeEach(mountDom);
+
+    it('BL-034: post-text move prompt arrows only point in legal move directions', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+        u.borders = true;
+        game.worldManager.currentRoomX = 5;
+        game.worldManager.currentRoomY = 0;
+        // Place head against top solid wall (y = ringTop = 20), moving east (+20, 0), with obstacle directly south!
+        game.snake.body = [{ x: 200, y: 20 }, { x: 180, y: 20 }];
+        game.input.direction = { x: 20, y: 0 };
+        game.obstacles = [{ x: 200, y: 40 }];
+
+        // Up = solid wall, Left = 180 neck reversal, Down = obstacle -> ONLY 'right' is legal!
+        expect(game.getLegalTextHoldDirs()).toEqual(['right']);
+    });
+
+    it('BL-035/036: Cadenza console modules must be brought from Wilds, and exact non-default sound pattern unlocks {11,5}', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+        u.borders = true;
+        u.encoreComplete = true;
+        u.musicLayer = 1;
+        u.cadenzaAfterSeen = true;
+        u.cadenzaIdle = 99;
+
+        // 1. Before finding modules, all 3 Soundboard controls are disabled ('MISSING PART').
+        game.npcCadenza(new NPC(200, 200, 20, 'cadenza', []));
+        expect(game.state.gameState).toBe('SHOP');
+        for (const r of game.shopManager.rows.filter(row => row.item.cadenzaModule)) {
+            expect(r.btn.innerText).toBe('MISSING PART');
+            expect(r.btn.disabled).toBe(true);
+        }
+        pressKey('1');
+        expect(u.musicStemMode).toBe(0); // refused!
+        game.shopManager.close();
+
+        // 2. Each of the 3 Wilds rooms spawns its audiomodule off-center; picking up hitches to tail; bumping Cadenza fits them!
+        for (const [modId, spec] of Object.entries(CADENZA_MODULES)) {
+            const [rx, ry] = spec.room.split(',').map(Number);
+            const r = game.worldManager.roomGenerator.generateRoom(rx, ry, u, game.worldManager);
+            const modNpc = r.npcs.find(n => n.id === 'audiomodule' && n.audioMod === modId);
+            expect(modNpc).toBeTruthy();
+            game.npcs = r.npcs;
+            game.npcAudioModule(modNpc);
+            finishDialog(game);
+        }
+        expect(game.getTowedCargoRenderState().filter(t => t.kind === 'audiomodule').length).toBe(3);
+
+        game.npcCadenza(new NPC(200, 200, 20, 'cadenza', []));
+        finishDialog(game); // delivers all 3 modules & opens Soundboard!
+        expect(u.cadenzaModulesFitted.length).toBe(3);
+        expect(game.getTowedCargoRenderState().filter(t => t.kind === 'audiomodule').length).toBe(0);
+        game.shopManager.close();
+
+        // 3. Harmonic Lock Door ({11,4} -> {11,5}) refuses default settings, then opens ONLY on exact non-default pattern!
+        game.worldManager.currentRoomX = 11;
+        game.worldManager.currentRoomY = 4;
+        const r114 = game.worldManager.getOrCreateRoom(u);
+        expect(r114.npcs.some(n => n.id === 'signpost')).toBe(true); // Calibration Plaque
+        const wp = game.worldManager.getWeakPoint(11, 4, 'down');
+        expect(wp).toBeTruthy();
+
+        game.snake.body = [{ x: wp.start, y: game.ringBottom - 20 }, { x: wp.start, y: game.ringBottom - 40 }];
+        game.input.direction = { x: 0, y: 20 };
+        const refused = game.crossBorder(wp.start, game.canvas.height);
+        expect(refused.stop).toBe(true);
+        expect(game.worldManager.currentRoomY).toBe(4);
+
+        // Set exact non-default pattern: Stem 1 (Bassline Solo), Velvet Flute, Mix 2 (55% Subtle)!
+        u.musicStemMode = HARMONIC_LOCK_PATTERN.stemMode;
+        u.musicTimbre = HARMONIC_LOCK_PATTERN.timbre;
+        u.musicMixMode = HARMONIC_LOCK_PATTERN.mixMode;
+        expect(game.isHarmonicPatternMatched()).toBe(true);
+
+        const opened = game.crossBorder(wp.start, game.canvas.height);
+        expect(opened.shifted).toBe(true);
+        expect(u.harmonicVaultOpened).toBe(true);
+        expect(game.worldManager.currentRoomX).toBe(11);
+        expect(game.worldManager.currentRoomY).toBe(5);
+        expect(game.npcs.some(n => n.id === 'card' && n.cardId === 'lullaby_daemon')).toBe(true);
+    });
+
+    it('BL-037/038/039/040/041/042: off-center rooms, HUSH ribbon/solid standby, CCW Kernel coil, subtle Shunt, & distinct NPC art', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+        u.borders = true;
+        u.musicLayer = 1;
+
+        // 1. BL-037: Landmarks and pickups sit off-center rather than at (cx, cy).
+        const cx = Math.floor(game.canvas.width / 2 / 20) * 20;
+        const cy = Math.floor(game.canvas.height / 2 / 20) * 20;
+        const nibRoom = game.worldManager.roomGenerator.generateRoom(11, -4, u, game.worldManager);
+        const nib = nibRoom.npcs.find(n => n.id === 'nibble');
+        expect(nib.x !== cx || nib.y !== cy).toBe(true);
+
+        // 2. BL-038 & BL-039: HUSH status lives in #boss-status (not canvas text), and dormant HUSH blocks movement!
+        game.worldManager.currentRoomX = 9;
+        game.worldManager.currentRoomY = 4;
+        const hush = new NPC(200, 200, 20, 'hush', []);
+        hush.dormant = true;
+        game.npcs = [hush];
+        game.obstacles = [];
+        game.glitches = [];
+        game.apple = { x: 60, y: 60 };
+        const ctx = recordingCtx();
+        game.renderer.ctx = ctx;
+        game.draw();
+        expect(document.getElementById('boss-status').textContent).toContain(HUSH_LABELS.standby);
+        const canvasTexts = ctx.__ops.filter(o => o.op === 'fillText').map(o => o.args[0]);
+        expect(canvasTexts.some(t => String(t).includes('HUSH'))).toBe(false);
+
+        game.snake.body = [{ x: 180, y: 200 }, { x: 160, y: 200 }];
+        step(game, { x: 20, y: 0 });
+        expect(game.snake.head.x).toBe(180); // blocked one cell out!
+        expect(game.audio.playDenied).toHaveBeenCalled();
+
+        // 3. BL-041: Shunt socket descriptions do not explicitly name Glitch Shunt or Sector 11,-4.
+        expect(SHUNT_SOCKET.join(' ')).not.toMatch(/Glitch Shunt|11,-4/i);
+        expect(WILDS_SHUNT_SOCKET.join(' ')).not.toMatch(/Glitch Shunt|11,-4/i);
+
+        // 4. BL-040 & BL-042: Counterclockwise coil walls + all major NPC silhouettes render with 0 NaNs & balanced save/restore.
+        const castIds = ['bite', 'shop', 'denny', 'gate', 'cadenza', 'nibble', 'cache', 'quantcy', 'hydratia', 'hush'];
+        game.npcs = castIds.map((id, i) => new NPC(60 + i * 40, 120, 20, id, []));
+        game.worldManager.currentRoomX = 11; // perimeter room -> draws coil wall
+        game.worldManager.currentRoomY = 5;
+        const ctx2 = recordingCtx();
+        game.renderer.ctx = ctx2;
+        game.draw();
+        expect(badGeometry(ctx2.__ops)).toEqual([]);
+        expect(ctx2.__ops.filter(o => o.op === 'save').length).toBe(ctx2.__ops.filter(o => o.op === 'restore').length);
+    });
+
+    it('BL-043: Pause Menu [M] opens interactive Route Map and places/cycles markers on visited sectors', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+        u.pauseMenu = true;
+        u.mapModule = true;
+        u.mapPinsTool = true;
+        u.pinShapes = 2;
+        u.visitedRooms = ['5,0', '6,0'];
+        game.worldManager.currentRoomX = 5;
+        game.worldManager.currentRoomY = 0;
+
+        pressKey('Escape');
+        expect(game.state.gameState).toBe('PAUSED');
+        pressKey('m');
+        expect(game.pauseMapOpen).toBe(true);
+        expect(game.pauseMapCursor).toEqual({ x: 5, y: 0 });
+
+        // Move cursor east to visited [6,0] and stamp marker shape 1, then cycle to shape 2!
+        pressKey('ArrowRight');
+        expect(game.pauseMapCursor).toEqual({ x: 6, y: 0 });
+        pressKey(' ');
+        expect(game.mapPins['6,0']).toBe(0);
+        pressKey(' ');
+        expect(game.mapPins['6,0']).toBe(1);
+
+        // Verify Pause Route Map renders cleanly (>=16px font floor, 0 NaNs, balanced save/restore).
+        const ctx = recordingCtx();
+        game.renderer.ctx = ctx;
+        game.draw();
+        expect(badGeometry(ctx.__ops)).toEqual([]);
+        for (const px of fontSizes(ctx.__ops)) expect(px).toBeGreaterThanOrEqual(16);
+
+        pressKey('Escape'); // closes map back to Pause
+        expect(game.pauseMapOpen).toBe(false);
+        expect(game.state.gameState).toBe('PAUSED');
+    });
+
+    it('BL-044/045: touching Port 0 ends the live finale just like touching Gate, and displays the full-screen Chapter 1 thank-you overlay', () => {
+        const game = realGame();
+        const u = game.state.unlocked;
+        u.borders = true;
+        game.worldManager.currentRoomX = 5;
+        game.worldManager.currentRoomY = -5;
+        const gate = new NPC(100, 40, 20, 'gatefinal', []); // Gate off to the left
+        const denny = new NPC(200, 480, 20, 'dennyfinal', []);
+        game.npcs = [gate, denny];
+        game.obstacles = [];
+        game.glitches = [];
+
+        // Drive north directly into Port 0's central aperture (without touching Gate)!
+        const mid = Math.floor(game.canvas.width / 2 / 20) * 20;
+        game.snake.body = [{ x: mid, y: 20 }, { x: mid, y: 40 }];
+        game.input.direction = { x: 0, y: -20 };
+        step(game, { x: 0, y: -20 });
+
+        expect(game.state.gameState).toBe('DIALOG');
+        expect(game.dialogManager.currentDialog).toEqual(GATE_FINALE.forced);
+        finishDialog(game);
+
+        expect(u.finaleDone).toBe(true);
+        expect(u.era16).toBe(true);
+        expect(game.chapter1CompleteOpen).toBe(true);
+
+        // Full-screen Chapter 1 completion screen renders cleanly (>=16px, 0 NaNs, thank-you text)!
+        game.stamps = []; // clear 20px-tile 'D' glyph stamps so fontSizes measures overlay text
+        const ctx = recordingCtx();
+        game.renderer.ctx = ctx;
+        game.draw();
+        expect(badGeometry(ctx.__ops)).toEqual([]);
+        for (const px of fontSizes(ctx.__ops)) expect(px).toBeGreaterThanOrEqual(16);
+        const texts = ctx.__ops.filter(o => o.op === 'fillText').map(o => String(o.args[0]));
+        expect(texts.some(t => t.includes('CHAPTER 1 COMPLETE'))).toBe(true);
+        expect(texts.some(t => /Thank you/i.test(t))).toBe(true);
+
+        // Dismissing with SPACE returns smoothly to live 16-bit play!
+        pressKey(' ');
+        expect(game.chapter1CompleteOpen).toBe(false);
+        expect(game.state.gameState).toBe('PLAYING');
     });
 });

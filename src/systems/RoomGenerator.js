@@ -1,10 +1,10 @@
 import { NPC } from '../entities/NPC.js';
 import { Glitch } from '../entities/Glitch.js';
-import { RESIDENT_CLUES, KEY_ROOMS, LOCKED_ROOMS, softwareInRoom } from '../content/items.js';
+import { RESIDENT_CLUES, KEY_ROOMS, LOCKED_ROOMS, softwareInRoom, cadenzaModuleInRoom } from '../content/items.js';
 import { WILDS_CARD_ROOMS } from '../content/cards.js';
 import { DENNY_INTRO, LOCALHOST_SIGN, LOCALHOST_CITIZENS, GATE_INTRO, CADENZA_SCENE, CACHE_HOME_SCENE,
          WILDS_CITIZENS, LORE_FRAGS, BOOTH_LORE, ROM_VAULT, REFUGEES, QUANTCY, INTAKE,
-         SHUNT_SOCKET, WILDS_SHUNT_SOCKET, LOCKED_LORE } from '../content/dialogue.js';
+         SHUNT_SOCKET, WILDS_SHUNT_SOCKET, LOCKED_LORE, HARMONIC_PLAQUE, HARMONIC_VAULT_LORE } from '../content/dialogue.js';
 
 // Fixed Wilds discovery rooms (matches the Topology Scan reference map).
 // Growth caches: a one-bite mass payout ('datacache', +4 Data & +4 length) so a lap of
@@ -57,7 +57,13 @@ export function classifyRoomBeyond(roomX, roomY, worldManager, stateUnlocked, ca
     // An install disk or a key still lying there reads the same as any other pickup.
     const soft = softwareInRoom(key);
     if (soft && key !== '5,0' && !((stateUnlocked && stateUnlocked.softwareFound) || []).includes(soft)) return 'module';
+    const cMod = cadenzaModuleInRoom(key);
+    if (cMod && !((stateUnlocked && stateUnlocked.cadenzaModulesFound) || []).includes(cMod)) return 'module';
     if (KEY_ROOMS.includes(key) && !((stateUnlocked && stateUnlocked.keysFound) || []).includes(key)) return 'module';
+    if (key === '11,5') {
+        if (!((stateUnlocked && stateUnlocked.wildsCardsFound) || []).includes('11,5')) return 'module';
+        return 'cache';
+    }
     if (WILDS_CARD_ROOMS[key] && !LOCKED_ROOMS[key] && !((stateUnlocked && stateUnlocked.wildsCardsFound) || []).includes(key)) return 'module';
     if (LOCKED_ROOMS[key] && LOCKED_ROOMS[key] !== 'software') return 'cache';
     if (GROWTH_CACHE_ROOMS.has(key) || key === '8,-5') return 'cache';
@@ -78,6 +84,24 @@ export class RoomGenerator {
 
     get cols() { return Math.floor(this.canvas.width / this.gridSize); }
     get rows() { return Math.floor(this.canvas.height / this.gridSize); }
+
+    // Asymmetric, off-center sector placement helper (BL-037) so items/NPCs sit in varied
+    // alcoves and corners across rooms while staying >=3 cells clear of the wall ring.
+    _offCenterPos(roomX, roomY, salt = 0) {
+        const anchors = [
+            [0.24, 0.26], [0.76, 0.26], [0.24, 0.74], [0.76, 0.74],
+            [0.28, 0.52], [0.72, 0.48], [0.44, 0.24], [0.58, 0.76],
+        ];
+        const h = Math.abs((roomX * 37 + roomY * 53 + salt * 19) | 0) % anchors.length;
+        const [fx, fy] = anchors[h];
+        const minC = Math.min(3, Math.floor(this.cols / 2));
+        const maxC = Math.max(minC, this.cols - 4);
+        const minR = Math.min(3, Math.floor(this.rows / 2));
+        const maxR = Math.max(minR, this.rows - 4);
+        const c = Math.max(minC, Math.min(maxC, Math.floor(this.cols * fx)));
+        const r = Math.max(minR, Math.min(maxR, Math.floor(this.rows * fy)));
+        return { x: c * this.gridSize, y: r * this.gridSize };
+    }
 
     generateRoom(roomX, roomY, stateUnlocked, worldManager) {
         let obstacles = [];
@@ -199,81 +223,106 @@ export class RoomGenerator {
             }
         } else if (worldManager && worldManager.landmarks && worldManager.landmarks.cadenza
                    && roomX === worldManager.landmarks.cadenza.x && roomY === worldManager.landmarks.cadenza.y) {
-            // Cadenza's sealed sector — the beacon's destination (silenced on arrival,
-            // Game.shiftScreen) and the stage for her DA CAPO Encore: an obstacle-free
-            // room with Cadenza at centre. Bumping her plays CADENZA_SCENE on first
-            // contact and then starts the performance (npcs.npcCadenza ->
-            // encounters.startEncore). Not a Safe Zone — an eaten apple can still seed a
-            // Glitch here; startEncore dissolves any before she sings.
-            npcs.push(new NPC(cx, cy, this.gridSize, 'cadenza', CADENZA_SCENE));
+            // Cadenza's sealed sector — positioned on her upstage-right podium (BL-037)
+            // rather than dead-center; startEncore stages the 8-node ring around the hall.
+            const cadX = Math.max(3, Math.min(this.cols - 4, Math.floor(this.cols * 0.66))) * this.gridSize;
+            const cadY = Math.max(3, Math.min(this.rows - 4, Math.floor(this.rows * 0.34))) * this.gridSize;
+            npcs.push(new NPC(cadX, cadY, this.gridSize, 'cadenza', CADENZA_SCENE));
         } else if (worldManager && worldManager.landmarks && worldManager.landmarks.cache
                    && roomX === worldManager.landmarks.cache.x && roomY === worldManager.landmarks.cache.y) {
-            // Cache's cold-storage stacks — the sector she marks on your map at the end of
-            // her Hub questline, and the mandatory checkpoint before Port 0. The live
-            // conversation is GameEngine.talkToCacheHome, which branches on your Save /
-            // purge / checkpoint state; CACHE_HOME_SCENE is only the fallback the sprite
-            // carries (still tagged [PLACEHOLDER]). A distinct id ('cachehome') so it is
-            // NOT the transient Hub apparition.
-            npcs.push(new NPC(cx, cy, this.gridSize, 'cachehome', CACHE_HOME_SCENE));
+            // Cache's cold-storage desk — tucked into the NW archival alcove (BL-037),
+            // leaving the central north-south corridor toward Port 0 wide open.
+            const chX = Math.max(3 * this.gridSize, cx - 5 * this.gridSize);
+            const chY = Math.max(3 * this.gridSize, Math.floor(this.rows * 0.32) * this.gridSize);
+            npcs.push(new NPC(chX, chY, this.gridSize, 'cachehome', CACHE_HOME_SCENE));
         } else if (worldManager && worldManager.landmarks && worldManager.landmarks.lostverse
                    && roomX === worldManager.landmarks.lostverse.x && roomY === worldManager.landmarks.lostverse.y) {
-            // Cadenza's Lost Verse — a shard of her fanfare scattered out in the Wilds. It
-            // heals the "dead note" that otherwise halts the DA CAPO Encore's finale. Placed
-            // only until you pick it up (gated on the flag, so it never re-spawns).
             if (!(stateUnlocked && stateUnlocked.lostVerseFound)) {
-                // Off-centre — you have to look for it, not walk straight onto it.
-                const lvx = Math.floor(this.cols * 0.3) * this.gridSize;
-                const lvy = Math.floor(this.rows * 0.3) * this.gridSize;
+                const lvx = Math.floor(this.cols * 0.26) * this.gridSize;
+                const lvy = Math.floor(this.rows * 0.28) * this.gridSize;
                 npcs.push(new NPC(lvx, lvy, this.gridSize, 'lostverse', []));
             }
         } else if (worldManager && worldManager.landmarks && worldManager.landmarks.nibble
                    && roomX === worldManager.landmarks.nibble.x && roomY === worldManager.landmarks.nibble.y) {
-            // NIBBLE's black-market stall — deep-east Wilds, squatting in freed heap right
-            // against the coil. Her stall is the room's fixture; a couple of parked Glitches
-            // are her ambience (stock, pets, security — she'd say all three).
-            npcs.push(new NPC(cx, cy, this.gridSize, 'nibble', []));
+            // NIBBLE's black-market boutique — pitched near the warm east perimeter wall
+            // she jokes about ("this red wall behind my booth", BL-037).
+            const nibX = Math.max(cx, (this.cols - 6) * this.gridSize);
+            const nibY = Math.max(3 * this.gridSize, Math.floor(this.rows * 0.36) * this.gridSize);
+            npcs.push(new NPC(nibX, nibY, this.gridSize, 'nibble', []));
             if (stateUnlocked && stateUnlocked.biteProgress > 0) {
                 glitches.push(new Glitch(4 * this.gridSize, 4 * this.gridSize, this.gridSize));
                 glitches.push(new Glitch((this.cols - 5) * this.gridSize, (this.rows - 5) * this.gridSize, this.gridSize));
             }
         } else if (worldManager && worldManager.landmarks && worldManager.landmarks.quantcy
                    && roomX === worldManager.landmarks.quantcy.x && roomY === worldManager.landmarks.quantcy.y) {
-            // QUANTCY'S TRUST — the Wilds bank. He stands mid-room behind an absent
-            // counter; the room is otherwise ordinary Wilds (the vault is safe, the walk
-            // isn't — deliberately no hazard suppression here).
-            npcs.push(new NPC(cx, cy, this.gridSize, 'quantcy', QUANTCY.intro));
+            // QUANTCY'S TRUST — teller window set in the NE vault corner (BL-037).
+            const qx = Math.max(3, Math.min(this.cols - 4, Math.floor(this.cols * 0.70))) * this.gridSize;
+            const qy = Math.max(3, Math.min(this.rows - 5, Math.floor(this.rows * 0.32))) * this.gridSize;
+            npcs.push(new NPC(qx, qy, this.gridSize, 'quantcy', QUANTCY.intro));
         } else if (worldManager && worldManager.landmarks && worldManager.landmarks.hush
                    && roomX === worldManager.landmarks.hush.x && roomY === worldManager.landmarks.hush.y) {
-            // HUSH's post — the dead sound-stage corridor SE of Cadenza. Sterile: the
-            // suppressor clamped everything else out of this room long ago. Two obstacle
-            // rails shape a wide corridor toward the pocket door east.
-            npcs.push(new NPC(cx, cy, this.gridSize, 'hush', []));
+            // HUSH's post — stationed toward the east pocket door it guards (BL-037).
+            const hx = Math.max(cx, Math.min((this.cols - 6) * this.gridSize, Math.floor(this.cols * 0.68) * this.gridSize));
+            npcs.push(new NPC(hx, cy, this.gridSize, 'hush', []));
             for (let i = 4; i < this.cols - 4; i += 2) {
                 const ox = i * this.gridSize;
                 if (!isSafeZone(ox, 4 * this.gridSize)) obstacles.push({ x: ox, y: 4 * this.gridSize });
                 if (!isSafeZone(ox, (this.rows - 5) * this.gridSize)) obstacles.push({ x: ox, y: (this.rows - 5) * this.gridSize });
             }
         } else if (roomX === 10 && roomY === 5) {
-            // THE DEEP-SLEEP BOOTH — HUSH's vault, backed onto the SE coil. Station 07-B's
-            // listening rig (Resonance Radar), a lore terminal, and a growth cache.
+            // THE DEEP-SLEEP BOOTH — items arranged along the SE monitoring wall (BL-037).
+            const rxOff = Math.min((this.cols - 5) * this.gridSize, cx + 6 * this.gridSize);
+            const ryBot = Math.min((this.rows - 4) * this.gridSize, cy + 4 * this.gridSize);
             if (!((stateUnlocked && stateUnlocked.logsFound) || []).includes('10,5')) {
-                const lf = new NPC(cx, cy - 2 * this.gridSize, this.gridSize, 'lorefrag', BOOTH_LORE);
+                const lf = new NPC(rxOff, Math.max(3 * this.gridSize, cy - 3 * this.gridSize), this.gridSize, 'lorefrag', BOOTH_LORE);
                 lf.roomKey = '10,5';
                 npcs.push(lf);
             }
-            npcs.push(new NPC(cx, cy + 2 * this.gridSize, this.gridSize, 'datacache', []));
+            npcs.push(new NPC(rxOff, ryBot, this.gridSize, 'datacache', []));
             if (!((stateUnlocked && stateUnlocked.modulesFound) || []).includes('10,5')) {
-                const radar = new NPC(cx - 3 * this.gridSize, cy, this.gridSize, 'uimodule', []);
+                const radar = new NPC(Math.max(4 * this.gridSize, cx - 6 * this.gridSize), ryBot, this.gridSize, 'uimodule', []);
                 radar.grant = 'resonanceRadar';
                 radar.roomKey = '10,5';
                 npcs.push(radar);
             }
+        } else if (roomX === 11 && roomY === 4) {
+            // HARMONIC LOCK VESTIBULE {11,4} (BL-036) — Calibration Plaque sits beside the
+            // south harmonic door leading into {11,5}.
+            const px = Math.min((this.cols - 5) * this.gridSize, cx + 5 * this.gridSize);
+            const py = Math.max(3 * this.gridSize, (this.rows - 4) * this.gridSize);
+            npcs.push(new NPC(px, py, this.gridSize, 'signpost', HARMONIC_PLAQUE));
+        } else if (roomX === 11 && roomY === 5) {
+            // SUB-BASS RESONANCE CHAMBER {11,5} (BL-036) — reward pocket behind the exact-sound-pattern door.
+            const eastX = Math.min((this.cols - 5) * this.gridSize, cx + 6 * this.gridSize);
+            const westX = Math.max(4 * this.gridSize, cx - 6 * this.gridSize);
+            const deepY = Math.min((this.rows - 4) * this.gridSize, cy + 4 * this.gridSize);
+            npcs.push(new NPC(westX, deepY, this.gridSize, 'datacache', []));
+            npcs.push(new NPC(eastX, deepY, this.gridSize, 'datacache', []));
+            if (!((stateUnlocked && stateUnlocked.logsFound) || []).includes('11,5')) {
+                const lf = new NPC(westX, Math.max(3 * this.gridSize, cy - 2 * this.gridSize), this.gridSize, 'lorefrag', HARMONIC_VAULT_LORE);
+                lf.roomKey = '11,5';
+                npcs.push(lf);
+            }
+            if (!((stateUnlocked && stateUnlocked.wildsCardsFound) || []).includes('11,5')) {
+                const relic = new NPC(eastX, Math.max(3 * this.gridSize, cy - 2 * this.gridSize), this.gridSize, 'card', []);
+                relic.cardKind = 'software';
+                relic.cardId = 'lullaby_daemon';
+                relic.roomKey = '11,5';
+                npcs.push(relic);
+            }
+        } else if (cadenzaModuleInRoom(`${roomX},${roomY}`)) {
+            // BL-035: Cadenza's 3 Studio 07 Soundboard modules scattered in off-center Wilds alcoves.
+            const modId = cadenzaModuleInRoom(`${roomX},${roomY}`);
+            if (!((stateUnlocked && stateUnlocked.cadenzaModulesFound) || []).includes(modId)) {
+                const pos = this._offCenterPos(roomX, roomY, 7);
+                const mod = new NPC(pos.x, pos.y, this.gridSize, 'audiomodule', []);
+                mod.audioMod = modId;
+                npcs.push(mod);
+            }
         } else if (WILDS_MODULES[`${roomX},${roomY}`]
                    && !((stateUnlocked && stateUnlocked.modulesFound) || []).includes(`${roomX},${roomY}`)) {
-            // A found UI/diagnostic module — off-centre so you have to explore to it.
-            const mx = Math.floor(this.cols * 0.4) * this.gridSize;
-            const my = Math.floor(this.rows * 0.45) * this.gridSize;
-            const npc = new NPC(mx, my, this.gridSize, 'uimodule', []);
+            const pos = this._offCenterPos(roomX, roomY, 1);
+            const npc = new NPC(pos.x, pos.y, this.gridSize, 'uimodule', []);
             npc.grant = WILDS_MODULES[`${roomX},${roomY}`];
             npc.roomKey = `${roomX},${roomY}`;
             npcs.push(npc);
@@ -315,8 +364,9 @@ export class RoomGenerator {
                 }
             }
             if (!((stateUnlocked && stateUnlocked.softwareFound) || []).includes(id)) {
-                const dx = isPivotAlley ? (cx - 2 * this.gridSize) : (Math.floor(this.cols * 0.45) * this.gridSize);
-                const dy = isPivotAlley ? cy : (Math.floor(this.rows * 0.4) * this.gridSize);
+                const pos = this._offCenterPos(roomX, roomY, 2);
+                const dx = isPivotAlley ? (cx - 2 * this.gridSize) : pos.x;
+                const dy = isPivotAlley ? cy : pos.y;
                 const disk = new NPC(dx, dy, this.gridSize, 'software', []);
                 disk.soft = id;
                 npcs.push(disk);
@@ -324,106 +374,95 @@ export class RoomGenerator {
         } else if (KEY_ROOMS.includes(`${roomX},${roomY}`)) {
             // A KEY. One per room, and it does not come back (keysFound).
             if (!((stateUnlocked && stateUnlocked.keysFound) || []).includes(`${roomX},${roomY}`)) {
-                const key = new NPC(Math.floor(this.cols * 0.6) * this.gridSize,
-                    Math.floor(this.rows * 0.6) * this.gridSize, this.gridSize, 'key', []);
+                const pos = this._offCenterPos(roomX, roomY, 3);
+                const key = new NPC(pos.x, pos.y, this.gridSize, 'key', []);
                 key.roomKey = `${roomX},${roomY}`;
                 npcs.push(key);
             }
         } else if (LOCKED_ROOMS[`${roomX},${roomY}`] === 'vault') {
-            // MUNICIPAL BULLION VAULT {7,2} — three growth caches in a row (refill per run).
-            for (const dc of [-3, 0, 3]) {
-                npcs.push(new NPC(cx + dc * this.gridSize, cy, this.gridSize, 'datacache', []));
+            // MUNICIPAL BULLION VAULT {7,2} — three growth caches stacked in the NE corner.
+            const vx = Math.min((this.cols - 5) * this.gridSize, cx + 5 * this.gridSize);
+            const vy = Math.max(4 * this.gridSize, cy - 3 * this.gridSize);
+            for (const [dc, dr] of [[-2, 0], [0, 0], [0, 2]]) {
+                npcs.push(new NPC(vx + dc * this.gridSize, vy + dr * this.gridSize, this.gridSize, 'datacache', []));
             }
         } else if (LOCKED_ROOMS[`${roomX},${roomY}`] === 'studiovault') {
-            // SOUNDSTAGE PROP VAULT {11,1} — quadraphonic 4-cache speaker stack (+16 mass
-            // right next to Cadenza's hall) + her confiscated backstage rider + SYSCHIME_88.BUS.
-            for (const [dc, dr] of [[-3, -2], [3, -2], [-3, 2], [3, 2]]) {
-                npcs.push(new NPC(cx + dc * this.gridSize, cy + dr * this.gridSize, this.gridSize, 'datacache', []));
+            // SOUNDSTAGE PROP VAULT {11,1} — backstage wing corner stack + rider + SYSCHIME_88.BUS.
+            const sx = Math.min((this.cols - 6) * this.gridSize, cx + 4 * this.gridSize);
+            const sy = Math.max(5 * this.gridSize, cy - 2 * this.gridSize);
+            for (const [dc, dr] of [[-2, -1], [2, -1], [-2, 2], [2, 2]]) {
+                npcs.push(new NPC(sx + dc * this.gridSize, sy + dr * this.gridSize, this.gridSize, 'datacache', []));
             }
             if (!((stateUnlocked && stateUnlocked.logsFound) || []).includes('11,1')) {
-                const lf = new NPC(cx, cy, this.gridSize, 'lorefrag', LOCKED_LORE['11,1']);
+                const lf = new NPC(Math.max(4 * this.gridSize, cx - 5 * this.gridSize), sy, this.gridSize, 'lorefrag', LOCKED_LORE['11,1']);
                 lf.roomKey = '11,1';
                 npcs.push(lf);
             }
             if (!((stateUnlocked && stateUnlocked.wildsCardsFound) || []).includes('11,1')) {
-                const busCard = new NPC(cx, cy + 3 * this.gridSize, this.gridSize, 'card', []);
+                const busCard = new NPC(sx, Math.min((this.rows - 4) * this.gridSize, sy + 4 * this.gridSize), this.gridSize, 'card', []);
                 busCard.cardKind = WILDS_CARD_ROOMS['11,1'].kind;
                 busCard.cardId = WILDS_CARD_ROOMS['11,1'].id;
                 busCard.roomKey = '11,1';
                 npcs.push(busCard);
             }
         } else if (LOCKED_ROOMS[`${roomX},${roomY}`] === 'evidence') {
-            // FIREWALL EVIDENCE LOCKER {4,5} — confiscated Pin Shape + 2 caches + Gate's log.
-            npcs.push(new NPC(cx - 3 * this.gridSize, cy + 2 * this.gridSize, this.gridSize, 'datacache', []));
-            npcs.push(new NPC(cx + 3 * this.gridSize, cy + 2 * this.gridSize, this.gridSize, 'datacache', []));
+            // FIREWALL EVIDENCE LOCKER {4,5} — stored against the far south wall ("stored against the far south wall", LOCKED_LORE).
+            const ey = Math.min((this.rows - 4) * this.gridSize, cy + 4 * this.gridSize);
+            npcs.push(new NPC(Math.max(4 * this.gridSize, cx - 5 * this.gridSize), ey, this.gridSize, 'datacache', []));
+            npcs.push(new NPC(Math.min((this.cols - 5) * this.gridSize, cx + 5 * this.gridSize), ey, this.gridSize, 'datacache', []));
             if (!((stateUnlocked && stateUnlocked.logsFound) || []).includes('4,5')) {
-                const lf = new NPC(cx, cy - 2 * this.gridSize, this.gridSize, 'lorefrag', LOCKED_LORE['4,5']);
+                const lf = new NPC(Math.max(4 * this.gridSize, cx - 3 * this.gridSize), Math.max(3 * this.gridSize, ey - 3 * this.gridSize), this.gridSize, 'lorefrag', LOCKED_LORE['4,5']);
                 lf.roomKey = '4,5';
                 npcs.push(lf);
             }
             if (!((stateUnlocked && stateUnlocked.modulesFound) || []).includes('4,5')) {
-                const pin = new NPC(cx, cy, this.gridSize, 'uimodule', []);
+                const pin = new NPC(cx + 2 * this.gridSize, ey, this.gridSize, 'uimodule', []);
                 pin.grant = 'pinShape';
                 pin.roomKey = '4,5';
                 npcs.push(pin);
             }
         } else if (GROWTH_CACHE_ROOMS.has(`${roomX},${roomY}`)) {
-            // A growth cache — one-bite mass payout, off the spine. Exploration = length.
-            // NO durable gate, deliberately (owner): caches regenerate with the run, so a
-            // fresh worm always has a known route back to mass. Do not add a consumed-flag.
-            const gx = Math.floor(this.cols * 0.65) * this.gridSize;
-            const gy = Math.floor(this.rows * 0.35) * this.gridSize;
-            npcs.push(new NPC(gx, gy, this.gridSize, 'datacache', []));
+            const pos = this._offCenterPos(roomX, roomY, 4);
+            npcs.push(new NPC(pos.x, pos.y, this.gridSize, 'datacache', []));
         } else if (LORE_FRAGS[`${roomX},${roomY}`] && !(roomX === 8 && roomY === -5)) {
-            // A collectible environmental lore fragment (BL-029: removed on pickup and stored in Pause [G]).
             if (!((stateUnlocked && stateUnlocked.logsFound) || []).includes(`${roomX},${roomY}`)) {
-                const lx = Math.floor(this.cols * 0.3) * this.gridSize;
-                const ly = Math.floor(this.rows * 0.65) * this.gridSize;
-                const lf = new NPC(lx, ly, this.gridSize, 'lorefrag', LORE_FRAGS[`${roomX},${roomY}`]);
+                const pos = this._offCenterPos(roomX, roomY, 5);
+                const lf = new NPC(pos.x, pos.y, this.gridSize, 'lorefrag', LORE_FRAGS[`${roomX},${roomY}`]);
                 lf.roomKey = `${roomX},${roomY}`;
                 npcs.push(lf);
             }
         } else if (WILDS_CITIZENS[`${roomX},${roomY}`]) {
-            // A wandering refugee clue-giver, out in the Wilds (they wander once Motion
-            // Carried lands — same shared tick as the Localhost citizens).
-            const wx = Math.floor(this.cols * 0.6) * this.gridSize;
-            const wy = Math.floor(this.rows * 0.55) * this.gridSize;
-            npcs.push(new NPC(wx, wy, this.gridSize, 'citizen', WILDS_CITIZENS[`${roomX},${roomY}`]));
+            const pos = this._offCenterPos(roomX, roomY, 6);
+            npcs.push(new NPC(pos.x, pos.y, this.gridSize, 'citizen', WILDS_CITIZENS[`${roomX},${roomY}`]));
         } else if (roomX === 1 && roomY === -5) {
-            // THE ROM VAULT — the Scanner-only pocket, deep NW against the coil. One
-            // hidden south door (a Scanner door); inside, the vault manifest, the sealed
-            // mass cache — and now a real UPGRADE (Crumple Buffer II), so the Scanner's
-            // marquee purchase pays for itself in kind. The Corrupted Save File
-            // (Trading-Sequence Step 1) still moves in when that chain is built.
+            // THE ROM VAULT — tucked against the NW coil corner (BL-037).
+            const vx = Math.max(4 * this.gridSize, cx - 6 * this.gridSize);
+            const vy = Math.max(3 * this.gridSize, cy - 3 * this.gridSize);
             if (!((stateUnlocked && stateUnlocked.logsFound) || []).includes('1,-5')) {
-                const lf = new NPC(cx, cy - 2 * this.gridSize, this.gridSize, 'lorefrag', ROM_VAULT);
+                const lf = new NPC(vx + 4 * this.gridSize, vy, this.gridSize, 'lorefrag', ROM_VAULT);
                 lf.roomKey = '1,-5';
                 npcs.push(lf);
             }
-            npcs.push(new NPC(cx, cy + 2 * this.gridSize, this.gridSize, 'datacache', []));
+            npcs.push(new NPC(Math.min((this.cols - 5) * this.gridSize, cx + 5 * this.gridSize), vy + 2 * this.gridSize, this.gridSize, 'datacache', []));
             if (!((stateUnlocked && stateUnlocked.modulesFound) || []).includes('1,-5')) {
-                const up = new NPC(cx - 3 * this.gridSize, cy, this.gridSize, 'uimodule', []);
+                const up = new NPC(vx, vy + 2 * this.gridSize, this.gridSize, 'uimodule', []);
                 up.grant = 'crumple2';
                 up.roomKey = '1,-5';
                 npcs.push(up);
             }
         } else if (roomX === 8 && roomY === -5) {
-            // THE SMUGGLER'S HOARD — the N-edge scanner pocket. A mass cache and the
-            // note that teaches the sweep-first habit. (Its LORE_FRAGS entry is placed
-            // here, not via the generic branch, so the pocket holds both.)
+            // THE SMUGGLER'S HOARD — stashed up against the north coil masonry (BL-037).
+            const hy = Math.max(3 * this.gridSize, 4 * this.gridSize);
             if (!((stateUnlocked && stateUnlocked.logsFound) || []).includes('8,-5')) {
-                const lf = new NPC(cx, cy - 2 * this.gridSize, this.gridSize, 'lorefrag', LORE_FRAGS['8,-5']);
+                const lf = new NPC(Math.max(4 * this.gridSize, cx - 4 * this.gridSize), hy, this.gridSize, 'lorefrag', LORE_FRAGS['8,-5']);
                 lf.roomKey = '8,-5';
                 npcs.push(lf);
             }
-            npcs.push(new NPC(cx, cy + 2 * this.gridSize, this.gridSize, 'datacache', []));
+            npcs.push(new NPC(Math.min((this.cols - 5) * this.gridSize, cx + 5 * this.gridSize), hy + this.gridSize, this.gridSize, 'datacache', []));
         } else if (REFUGEE_ROOMS.has(`${roomX},${roomY}`)
                    && !((stateUnlocked && stateUnlocked.refugeesDelivered) || []).includes(`${roomX},${roomY}`)) {
-            // A scattered Localhost refugee, waiting out the quarantine. Bump to take
-            // them aboard (they ride your tail like 2-Bit did); deliver at Localhost.
-            const rfx = Math.floor(this.cols * 0.55) * this.gridSize;
-            const rfy = Math.floor(this.rows * 0.4) * this.gridSize;
-            const ref = new NPC(rfx, rfy, this.gridSize, 'refugee', REFUGEES[`${roomX},${roomY}`] || []);
+            const pos = this._offCenterPos(roomX, roomY, 8);
+            const ref = new NPC(pos.x, pos.y, this.gridSize, 'refugee', REFUGEES[`${roomX},${roomY}`] || []);
             ref.roomKey = `${roomX},${roomY}`;
             npcs.push(ref);
         } else if (roomX === 5 && roomY === -2 && stateUnlocked && stateUnlocked.ascentArmed && !stateUnlocked.dennyRematchDone) {
@@ -560,8 +599,20 @@ export class RoomGenerator {
         const shuntSolved = ((stateUnlocked && stateUnlocked.shuntPuzzlesSolved) || []).includes(key);
 
         const wide = this.cols >= 36 && this.rows >= 22;
-        const ac = wide ? Math.floor(this.cols * 0.56) : Math.floor(this.cols / 2);
-        const ar = Math.floor(this.rows / 2);
+        // BL-037: Vary puzzle-box quadrant across rooms instead of centering vertically every time.
+        const PUZZLE_ANCHORS = {
+            '6,0':  [0.66, 0.36],
+            '4,1':  [0.34, 0.62],
+            '7,0':  [0.64, 0.62],
+            '3,1':  [0.36, 0.38],
+            '6,-2': [0.64, 0.38],
+            '8,-3': [0.38, 0.60],
+            '9,2':  [0.64, 0.58],
+            '4,-4': [0.38, 0.42],
+        };
+        const [fx, fy] = PUZZLE_ANCHORS[key] || [0.56, 0.50];
+        const ac = wide ? Math.floor(this.cols * fx) : Math.floor(this.cols / 2);
+        const ar = wide ? Math.floor(this.rows * fy) : Math.floor(this.rows / 2);
 
         const wallSet = new Set();
         const addWall = (dc, dr, shuntGate = false) => {

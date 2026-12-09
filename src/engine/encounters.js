@@ -7,7 +7,7 @@
 //   * Heur's Decontamination — in-room Breakout with your real body at {5,-1}
 //   * The Ascent: Denny's Fall-Through {5,-2}, Gate's Override {5,-3}, Port 0 {5,-5}
 
-import { ARCHITECT, CADENZA_ENCORE, HEUR, DENNY_REMATCH, GATE_OVERRIDE, GATE_FINALE, CARD_WORLD_LINES } from '../content/dialogue.js';
+import { ARCHITECT, CADENZA_ENCORE, HEUR, DENNY_REMATCH, GATE_OVERRIDE, GATE_FINALE, CARD_WORLD_LINES, HUSH_LABELS } from '../content/dialogue.js';
 
 export const EncounterMethods = {
 
@@ -1094,7 +1094,17 @@ export const EncounterMethods = {
             heur = true;
         } else {
             const c = this._citationLabel();
-            if (c) txt = c;
+            if (c) {
+                txt = c;
+            } else {
+                const hush = (this.npcs || []).find(n => n.id === 'hush');
+                if (hush) {
+                    const asleep = hush.dormant || (this.state.unlocked && (this.state.unlocked.musicLayer || 0) >= 1);
+                    txt = asleep
+                        ? `${HUSH_LABELS.standby} · ${HUSH_LABELS.standbySub}`
+                        : `${HUSH_LABELS.onDuty} · ${HUSH_LABELS.onDutySub}`;
+                }
+            }
         }
         const key = `${txt}|${heur}`;
         if (key === this._bossHudKey) return;
@@ -1392,7 +1402,13 @@ export const EncounterMethods = {
             const denny = this.npcs.find(n => n.id === 'dennyfinal');
             if (denny) { denny.id = 'dennyafter'; denny.dialog = GATE_FINALE.after; }
             this.state.gameState = 'DIALOG';
-            this.dialogManager.start(GATE_FINALE.reboot, () => { this.state.gameState = 'PLAYING'; });
+            this.dialogManager.start(GATE_FINALE.reboot, () => {
+                this.state.gameState = 'PLAYING';
+                if (!u.finaleScreenSeen) {
+                    u.finaleScreenSeen = true;
+                    this.chapter1CompleteOpen = true;
+                }
+            });
         });
     },
 
